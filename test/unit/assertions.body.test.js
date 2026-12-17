@@ -139,6 +139,42 @@ describe("body assertions", () => {
     lightyAssert.bodyPathEquals(body, "data.id", 1);
   });
 
+  it("distinguishes a property set to undefined from an absent property", () => {
+    const result = makeResult(200, { id: 1, nickname: undefined });
+
+    lightyAssert.bodyHasProperty(result, "nickname");
+    lightyAssert.bodyHasProperty(result, "nickname", undefined);
+    lightyAssert.bodyIncludesProperties(result, { nickname: undefined });
+
+    assert.throws(
+      () => lightyAssert.bodyHasProperty(result, "email"),
+      /Expected response body to include property "email"; available properties: 'id', 'nickname'/,
+    );
+    assert.throws(
+      () => lightyAssert.bodyHasProperty(result, "email", undefined),
+      /Expected response body to include property "email"/,
+    );
+    assert.throws(
+      () => lightyAssert.bodyIncludesProperties(result, { email: undefined }),
+      /Expected response body to include property "email"/,
+    );
+  });
+
+  it("throws assertion errors for invalid runtime inputs", () => {
+    const untypedCases = [
+      () => lightyAssert.bodyHasProperty(makeResult(200, "text"), "id"),
+      () => lightyAssert.bodyIncludesProperties(makeResult(200, null), {}),
+      () => lightyAssert.bodyArrayContains(makeResult(200, { id: 1 }), 1),
+      () => lightyAssert.bodyArrayIsEmpty({ length: 0 }),
+      () => lightyAssert.bodyTextContains(makeResult(200, { id: 1 }), "id"),
+      () => lightyAssert.bodyHasLength(makeResult(200, 42), 2),
+    ];
+
+    for (const run of untypedCases) {
+      assert.throws(run, assert.AssertionError);
+    }
+  });
+
   it("throws for mismatched object bodies", () => {
     const result = makeResult(200, { id: 1, name: "Ada" });
 

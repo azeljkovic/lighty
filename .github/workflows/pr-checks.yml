@@ -39,5 +39,8 @@ jobs:
       - name: Test
         run: pnpm test
 
+      - name: Test types
+        run: pnpm run test:types
+
       - name: Test package
         run: pnpm run test:package

@@ -16,9 +16,78 @@ type DeepPartial<T> = T extends Array<infer TItem>
     ? { [TKey in keyof T]?: DeepPartial<T[TKey]> }
     : T;
 
+/*
+ * Typing rules for body assertions:
+ * - An untyped body (`unknown` or `any`) is accepted wherever the helper checks
+ *   the shape at runtime; property keys and values are then unconstrained.
+ * - A typed body must have the shape the helper needs. A mismatch is reported
+ *   at compile time through the guard types below instead of falling back to a
+ *   permissive signature.
+ * - Expected values are wrapped in NoInfer so that an invalid value cannot
+ *   widen the inferred body type to make the call compile.
+ */
+type BodyPropertyKey<TBody> = unknown extends TBody ? PropertyKey : keyof TBody;
+type BodyPropertyValue<TBody, TKey> = unknown extends TBody
+  ? unknown
+  : TKey extends keyof TBody
+    ? TBody[TKey]
+    : never;
+type BodyProperties<TBody> = unknown extends TBody
+  ? Record<PropertyKey, unknown>
+  : Partial<TBody>;
+type ArrayItem<TBody> = unknown extends TBody
+  ? unknown
+  : TBody extends readonly (infer TItem)[]
+    ? TItem
+    : never;
+type BodyShapeGuard<TBody, TShape, TError> = unknown extends TBody
+  ? unknown
+  : TBody extends TShape
+    ? unknown
+    : TError;
+
+/** Compile-time error marker: the body type is not an object. */
+interface ObjectBodyRequired {
+  "Expected the response body type to be an object": never;
+}
+/** Compile-time error marker: the body type is not an array. */
+interface ArrayBodyRequired {
+  "Expected the response body type to be an array": never;
+}
+/** Compile-time error marker: the body type is not a string. */
+interface TextBodyRequired {
+  "Expected the response body type to be a string": never;
+}
+/** Compile-time error marker: the body type has no numeric length. */
+interface LengthBodyRequired {
+  "Expected the response body type to have a numeric length": never;
+}
+/** Compile-time error marker: the body type is not an ArrayBuffer. */
+interface ArrayBufferBodyRequired {
+  "Expected the response body type to be an ArrayBuffer": never;
+}
+
+type ObjectBodyGuard<TBody> = BodyShapeGuard<TBody, object, ObjectBodyRequired>;
+type ArrayBodyGuard<TBody> = BodyShapeGuard<
+  TBody,
+  readonly unknown[],
+  ArrayBodyRequired
+>;
+type TextBodyGuard<TBody> = BodyShapeGuard<TBody, string, TextBodyRequired>;
+type LengthBodyGuard<TBody> = BodyShapeGuard<
+  TBody,
+  { length: number },
+  LengthBodyRequired
+>;
+type ArrayBufferBodyGuard<TBody> = BodyShapeGuard<
+  TBody,
+  ArrayBuffer,
+  ArrayBufferBodyRequired
+>;
+
 export function bodyEquals<TBody>(
   actualBody: BodyAssertionTarget<TBody>,
-  expectedBody: TBody,
+  expectedBody: NoInfer<TBody>,
 ) {
   const body = getBody(actualBody);
 
@@ -31,7 +100,7 @@ export function bodyEquals<TBody>(
 
 export function bodyContains<TBody>(
   actualBody: BodyAssertionTarget<TBody>,
-  expectedPartial: DeepPartial<TBody>,
+  expectedPartial: NoInfer<DeepPartial<TBody>>,
 ) {
   const body = getBody(actualBody);
 
@@ -41,11 +110,11 @@ export function bodyContains<TBody>(
   );
 }
 
-export function bodyTextContains(
-  actualBody: BodyAssertionTarget<string>,
+export function bodyTextContains<TBody>(
+  actualBody: BodyAssertionTarget<TBody> & TextBodyGuard<TBody>,
   expectedText: string,
 ) {
-  const body = getBody(actualBody);
+  const body: unknown = getBody<TBody>(actualBody);
 
   assert.ok(
     typeof body === "string",
@@ -57,11 +126,11 @@ export function bodyTextContains(
   );
 }
 
-export function bodyTextMatches(
-  actualBody: BodyAssertionTarget<string>,
+export function bodyTextMatches<TBody>(
+  actualBody: BodyAssertionTarget<TBody> & TextBodyGuard<TBody>,
   expectedText: string,
 ) {
-  const body = getBody(actualBody);
+  const body: unknown = getBody<TBody>(actualBody);
 
   assert.ok(
     typeof body === "string",
@@ -75,60 +144,68 @@ export function bodyTextMatches(
 }
 
 /** Checks that the response is a PNG and the body starts with a PNG signature. */
-export function bodyIsPng(actualBody: RequestResult<ArrayBuffer>) {
+export function bodyIsPng<TBody>(
+  actualBody: RequestResult<TBody> & ArrayBufferBodyGuard<TBody>,
+) {
   assertImageContentType(actualBody, "image/png");
 
-  const bytes = bytesFromArrayBuffer(getBody(actualBody));
+  const bytes = bytesFromArrayBuffer(getBody<TBody>(actualBody));
 
   assert.deepStrictEqual(
     Array.from(bytes.slice(0, 8)),
     [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a],
-    `Expected response body to be a PNG image; received ${formatValue(getBody(actualBody))}`,
+    `Expected response body to be a PNG image; received ${formatValue(getBody<unknown>(actualBody))}`,
   );
 }
 
 /** Checks that the response is a JPEG and the body has JPEG boundary markers. */
-export function bodyIsJpeg(actualBody: RequestResult<ArrayBuffer>) {
+export function bodyIsJpeg<TBody>(
+  actualBody: RequestResult<TBody> & ArrayBufferBodyGuard<TBody>,
+) {
   assertImageContentType(actualBody, "image/jpeg");
 
-  const bytes = bytesFromArrayBuffer(getBody(actualBody));
+  const bytes = bytesFromArrayBuffer(getBody<TBody>(actualBody));
 
   assert.deepStrictEqual(
     Array.from(bytes.slice(0, 3)),
     [0xff, 0xd8, 0xff],
-    `Expected response body to be a JPEG image; received ${formatValue(getBody(actualBody))}`,
+    `Expected response body to be a JPEG image; received ${formatValue(getBody<unknown>(actualBody))}`,
   );
   assert.deepStrictEqual(
     Array.from(bytes.slice(-2)),
     [0xff, 0xd9],
-    `Expected response body to be a JPEG image; received ${formatValue(getBody(actualBody))}`,
+    `Expected response body to be a JPEG image; received ${formatValue(getBody<unknown>(actualBody))}`,
   );
 }
 
 /** Checks that the response is a WEBP image inside a RIFF container. */
-export function bodyIsWebp(actualBody: RequestResult<ArrayBuffer>) {
+export function bodyIsWebp<TBody>(
+  actualBody: RequestResult<TBody> & ArrayBufferBodyGuard<TBody>,
+) {
   assertImageContentType(actualBody, "image/webp");
 
-  const bytes = bytesFromArrayBuffer(getBody(actualBody));
+  const bytes = bytesFromArrayBuffer(getBody<TBody>(actualBody));
   const decoder = new TextDecoder();
 
   assert.strictEqual(
     decoder.decode(bytes.slice(0, 4)),
     "RIFF",
-    `Expected response body to be a WEBP image; received ${formatValue(getBody(actualBody))}`,
+    `Expected response body to be a WEBP image; received ${formatValue(getBody<unknown>(actualBody))}`,
   );
   assert.strictEqual(
     decoder.decode(bytes.slice(8, 12)),
     "WEBP",
-    `Expected response body to be a WEBP image; received ${formatValue(getBody(actualBody))}`,
+    `Expected response body to be a WEBP image; received ${formatValue(getBody<unknown>(actualBody))}`,
   );
 }
 
 /** Checks that the response is an SVG and the body contains SVG markup. */
-export function bodyIsSvg(actualBody: RequestResult<string>) {
+export function bodyIsSvg<TBody>(
+  actualBody: RequestResult<TBody> & TextBodyGuard<TBody>,
+) {
   assertImageContentType(actualBody, "image/svg+xml");
 
-  const body = getBody(actualBody);
+  const body: unknown = getBody<TBody>(actualBody);
 
   assert.ok(
     typeof body === "string",
@@ -140,12 +217,15 @@ export function bodyIsSvg(actualBody: RequestResult<string>) {
   );
 }
 
-export function bodyHasProperty<TBody extends Record<string, unknown>>(
-  actualBody: BodyAssertionTarget<TBody>,
-  propertyName: keyof TBody,
-  expectedValue?: TBody[keyof TBody],
+export function bodyHasProperty<
+  TBody,
+  TKey extends BodyPropertyKey<TBody> = BodyPropertyKey<TBody>,
+>(
+  actualBody: BodyAssertionTarget<TBody> & ObjectBodyGuard<TBody>,
+  propertyName: TKey,
+  expectedValue?: NoInfer<BodyPropertyValue<TBody, TKey>>,
 ) {
-  const body = getBody(actualBody);
+  const body: unknown = getBody<TBody>(actualBody);
   assertBodyIsObject(body);
 
   assert.ok(
@@ -154,7 +234,7 @@ export function bodyHasProperty<TBody extends Record<string, unknown>>(
   );
 
   if (arguments.length === 3) {
-    const actualValue = body[propertyName];
+    const actualValue: unknown = body[propertyName];
 
     assert.deepStrictEqual(
       actualValue,
@@ -178,22 +258,22 @@ export function bodyPathEquals<TExpected>(
   );
 }
 
-export function bodyIncludesProperties<TBody extends Record<string, unknown>>(
-  actualBody: BodyAssertionTarget<TBody>,
-  expectedProperties: Partial<TBody>,
+export function bodyIncludesProperties<TBody>(
+  actualBody: BodyAssertionTarget<TBody> & ObjectBodyGuard<TBody>,
+  expectedProperties: NoInfer<BodyProperties<TBody>>,
 ) {
-  const body = getBody(actualBody);
+  const body: unknown = getBody<TBody>(actualBody);
   assertBodyIsObject(body);
 
   for (const [propertyName, expectedValue] of Object.entries(
-    expectedProperties,
+    expectedProperties as object,
   )) {
     assert.ok(
       Object.hasOwn(body, propertyName),
       `Expected response body to include property "${propertyName}"; available properties: ${formatAvailablePropertyNames(body)}; received ${formatValue(body)}`,
     );
 
-    const actualValue = body[propertyName];
+    const actualValue: unknown = body[propertyName];
 
     assert.deepStrictEqual(
       actualValue,
@@ -208,16 +288,15 @@ export function bodyIsArray<TItem = unknown>(
 ): asserts actualBody is TItem[] | RequestResult<TItem[]> {
   assert.ok(
     Array.isArray(getBody(actualBody)),
-    `Expected response body to be an array; received ${formatValue(getBody(actualBody))}`,
+    `Expected response body to be an array; received ${formatValue(getBody<unknown>(actualBody))}`,
   );
 }
 
-export function bodyArrayLengthIs<TItem = unknown>(
-  actualBody: BodyAssertionTarget<TItem[]>,
+export function bodyArrayLengthIs<TBody>(
+  actualBody: BodyAssertionTarget<TBody> & ArrayBodyGuard<TBody>,
   expectedLength: number,
 ) {
-  bodyIsArray<TItem>(actualBody);
-  const body = getBody(actualBody);
+  const body = getArrayBody(actualBody);
 
   assert.strictEqual(
     body.length,
@@ -226,12 +305,11 @@ export function bodyArrayLengthIs<TItem = unknown>(
   );
 }
 
-export function bodyArrayContains<TItem = unknown>(
-  actualBody: BodyAssertionTarget<TItem[]>,
-  expectedItem: TItem,
+export function bodyArrayContains<TBody>(
+  actualBody: BodyAssertionTarget<TBody> & ArrayBodyGuard<TBody>,
+  expectedItem: NoInfer<ArrayItem<TBody>>,
 ) {
-  bodyIsArray<TItem>(actualBody);
-  const body = getBody(actualBody);
+  const body = getArrayBody(actualBody);
 
   assert.ok(
     body.some((item) => isDeepStrictEqual(item, expectedItem)),
@@ -239,13 +317,12 @@ export function bodyArrayContains<TItem = unknown>(
   );
 }
 
-export function bodyArrayContainsItemMatching<TItem = unknown>(
-  actualBody: BodyAssertionTarget<TItem[]>,
-  predicate: (item: TItem) => boolean,
+export function bodyArrayContainsItemMatching<TBody>(
+  actualBody: BodyAssertionTarget<TBody> & ArrayBodyGuard<TBody>,
+  predicate: (item: NoInfer<ArrayItem<TBody>>) => boolean,
   message = "Expected response body array to contain an item matching the expected condition",
 ) {
-  bodyIsArray<TItem>(actualBody);
-  const body = getBody(actualBody);
+  const body = getArrayBody(actualBody) as ArrayItem<TBody>[];
 
   for (const [index, item] of body.entries()) {
     let passed: boolean;
@@ -275,11 +352,10 @@ export function bodyArrayContainsItemMatching<TItem = unknown>(
   assert.fail(`${message}; received ${formatValue(body)}`);
 }
 
-export function bodyArrayIsNotEmpty<TItem = unknown>(
-  actualBody: BodyAssertionTarget<TItem[]>,
+export function bodyArrayIsNotEmpty<TBody>(
+  actualBody: BodyAssertionTarget<TBody> & ArrayBodyGuard<TBody>,
 ) {
-  bodyIsArray<TItem>(actualBody);
-  const body = getBody(actualBody);
+  const body = getArrayBody(actualBody);
 
   assert.ok(
     body.length > 0,
@@ -287,11 +363,10 @@ export function bodyArrayIsNotEmpty<TItem = unknown>(
   );
 }
 
-export function bodyArrayIsEmpty<TItem = unknown>(
-  actualBody: BodyAssertionTarget<TItem[]>,
+export function bodyArrayIsEmpty<TBody>(
+  actualBody: BodyAssertionTarget<TBody> & ArrayBodyGuard<TBody>,
 ) {
-  bodyIsArray<TItem>(actualBody);
-  const body = getBody(actualBody);
+  const body = getArrayBody(actualBody);
 
   assert.strictEqual(
     body.length,
@@ -300,11 +375,11 @@ export function bodyArrayIsEmpty<TItem = unknown>(
   );
 }
 
-export function bodyHasLength(
-  actualBody: BodyAssertionTarget<{ length: number }>,
+export function bodyHasLength<TBody>(
+  actualBody: BodyAssertionTarget<TBody> & LengthBodyGuard<TBody>,
   expectedLength: number,
 ) {
-  const body = getBody(actualBody);
+  const body: unknown = getBody<TBody>(actualBody);
 
   assertHasLength(body);
   assert.strictEqual(
@@ -314,11 +389,11 @@ export function bodyHasLength(
   );
 }
 
-export function bodyLengthIsGreaterThan(
-  actualBody: BodyAssertionTarget<{ length: number }>,
+export function bodyLengthIsGreaterThan<TBody>(
+  actualBody: BodyAssertionTarget<TBody> & LengthBodyGuard<TBody>,
   expectedMinimumLength: number,
 ) {
-  const body = getBody(actualBody);
+  const body: unknown = getBody<TBody>(actualBody);
 
   assertHasLength(body);
   assert.ok(
@@ -327,11 +402,11 @@ export function bodyLengthIsGreaterThan(
   );
 }
 
-export function bodyLengthIsAtLeast(
-  actualBody: BodyAssertionTarget<{ length: number }>,
+export function bodyLengthIsAtLeast<TBody>(
+  actualBody: BodyAssertionTarget<TBody> & LengthBodyGuard<TBody>,
   expectedMinimumLength: number,
 ) {
-  const body = getBody(actualBody);
+  const body: unknown = getBody<TBody>(actualBody);
 
   assertHasLength(body);
   assert.ok(
@@ -373,7 +448,7 @@ export function bodyIsNoContent(actualBody: BodyAssertionTarget<unknown>) {
 
 export function bodyMatches<TBody>(
   actualBody: BodyAssertionTarget<TBody>,
-  predicate: (body: TBody) => boolean,
+  predicate: (body: NoInfer<TBody>) => boolean,
   message = "Response body did not match the expected condition",
 ) {
   const body = getBody(actualBody);
@@ -407,6 +482,17 @@ function assertBodyIsObject(
     typeof body === "object" && body !== null,
     `Expected response body to be a non-null object; received ${formatValue(body)}`,
   );
+}
+
+function getArrayBody(actualBody: BodyAssertionTarget<unknown>): unknown[] {
+  const body = getBody(actualBody);
+
+  assert.ok(
+    Array.isArray(body),
+    `Expected response body to be an array; received ${formatValue(body)}`,
+  );
+
+  return body;
 }
 
 function assertHasLength(body: unknown): asserts body is { length: number } {
