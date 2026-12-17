@@ -395,6 +395,8 @@ lightyAssert.bodyPathEquals(result, "$.accounts[0].id", "primary");
 lightyAssert.bodyMatches(result, (body) => body.roles.includes("admin"));
 ```
 
+In TypeScript, a typed result such as `getRequest<User>()` constrains property names, expected values and predicate arguments. An untyped result accepts any property name, and predicate arguments stay `unknown` until narrowed, so the `bodyMatches` and `bodyArrayContainsItemMatching` examples here need a typed result.
+
 Text matching:
 
 ```js

@@ -97,3 +97,33 @@ lightyAssert.bodyIsSvg(icon);
 Custom predicates in `bodyMatches` and `bodyArrayContainsItemMatching` can be
 synchronous only. If a predicate throws, lighty attaches the original error as
 the assertion failure's `cause`.
+
+## TypeScript
+
+Body assertions work with interfaces, type aliases, and untyped results.
+
+- **Typed results** constrain property names and expected values. With
+  `getRequest<User>()`, `bodyHasProperty(result, "id", "1")` fails to compile
+  when `id` is a `number`, and so does a property `User` does not declare.
+- **Untyped results** (`RequestResult<unknown>`) accept any property name and
+  value, because the assertion checks the shape at runtime. Predicate arguments
+  stay `unknown` until you narrow them.
+- **Shape mismatches** are compile errors. An array helper called with a typed
+  object body, or a text helper called with a typed array body, reports the
+  expected body type.
+
+```ts
+interface User {
+  id: number;
+  active: boolean;
+}
+
+const users = await client.getRequest<User[]>("/users");
+lightyAssert.bodyArrayContainsItemMatching(users, (user) => user.active);
+
+const untyped = await client.getRequest("/users");
+lightyAssert.bodyArrayContainsItemMatching(
+  untyped,
+  (user) => typeof user === "object" && user !== null && "active" in user,
+);
+```
