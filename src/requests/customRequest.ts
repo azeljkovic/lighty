@@ -14,6 +14,7 @@ import {
   createRequestSignal,
   mergeHeaders,
 } from "./internals.js";
+import { rememberRedactionRules } from "./metadata.js";
 import { applyResponseParser, parseResponseBody } from "./response.js";
 import type { RequestConfig, RequestResult } from "./types.js";
 
@@ -90,13 +91,25 @@ export async function customRequest<TResponse = unknown, TBody = unknown>(
       });
     }
 
-    return {
+    const result: RequestResult<TResponse> = {
       status: response.status,
       ok: response.ok,
       headers: Object.fromEntries(response.headers.entries()),
       data: responseBody,
       response,
+      request: {
+        method: config.method,
+        url: redactUrl(url, logger),
+      },
     };
+    rememberRedactionRules(
+      typeof responseBody === "object" && responseBody !== null
+        ? [result, response, responseBody]
+        : [result, response],
+      logger,
+    );
+
+    return result;
   } catch (error) {
     requestError = error;
     throw error;

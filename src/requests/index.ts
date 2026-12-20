@@ -18,6 +18,7 @@ export type {
   MethodConfig,
   RequestConfig,
   RequestParamValue,
+  RequestMetadata,
   RequestParams,
   RequestRedirectMode,
   RequestResponseType,

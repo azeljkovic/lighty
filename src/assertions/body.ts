@@ -2,19 +2,26 @@ import * as assert from "node:assert";
 import { isDeepStrictEqual } from "node:util";
 import type { RequestResult } from "../requests/index.js";
 import {
-  assertionErrorWithCause,
+  check,
+  describeMismatch,
+  fail,
+  findEqualityMismatch,
+  findPartialMismatch,
   formatThrown,
-  formatValue,
   isThenable,
+  type AssertionScope,
+  type StackStartFn,
+  type FailureFormatter,
 } from "./format.js";
 import { getBody, getResponse, type BodyAssertionTarget } from "./targets.js";
 
 type PathPart = string | number;
-type DeepPartial<T> = T extends Array<infer TItem>
-  ? Array<DeepPartial<TItem>>
-  : T extends object
-    ? { [TKey in keyof T]?: DeepPartial<T[TKey]> }
-    : T;
+type DeepPartial<T> =
+  T extends Array<infer TItem>
+    ? Array<DeepPartial<TItem>>
+    : T extends object
+      ? { [TKey in keyof T]?: DeepPartial<T[TKey]> }
+      : T;
 
 /*
  * Typing rules for body assertions:
@@ -89,72 +96,83 @@ export function bodyEquals<TBody>(
   actualBody: BodyAssertionTarget<TBody>,
   expectedBody: NoInfer<TBody>,
 ) {
+  const scope = scopeFor("bodyEquals", bodyEquals, actualBody);
   const body = getBody(actualBody);
+  const mismatch = findEqualityMismatch(body, expectedBody);
 
-  assert.deepStrictEqual(
-    body,
-    expectedBody,
-    `Response body did not match the expected body; expected ${formatValue(expectedBody)}, received ${formatValue(body)}`,
-  );
+  if (mismatch) {
+    fail(scope, (format) => ({
+      message: `Response body did not match the expected body\n${describeMismatch(mismatch, body, expectedBody, format)}`,
+      actual: format.previewAt(body, mismatch.path),
+      expected: format.previewAt(expectedBody, mismatch.path),
+      operator: "deepStrictEqual",
+    }));
+  }
 }
 
 export function bodyContains<TBody>(
   actualBody: BodyAssertionTarget<TBody>,
   expectedPartial: NoInfer<DeepPartial<TBody>>,
 ) {
+  const scope = scopeFor("bodyContains", bodyContains, actualBody);
   const body = getBody(actualBody);
+  const mismatch = findPartialMismatch(body, expectedPartial);
 
-  assert.ok(
-    deepPartialMatches(body, expectedPartial),
-    `Response body did not contain the expected partial body; expected partial ${formatValue(expectedPartial)}, received ${formatValue(body)}`,
-  );
+  if (mismatch) {
+    fail(scope, (format) => ({
+      message: `Response body did not contain the expected partial body\n${describeMismatch(mismatch, body, expectedPartial, format)}`,
+      actual: false,
+      expected: true,
+      operator: "==",
+    }));
+  }
 }
 
 export function bodyTextContains<TBody>(
   actualBody: BodyAssertionTarget<TBody> & TextBodyGuard<TBody>,
   expectedText: string,
 ) {
+  const scope = scopeFor("bodyTextContains", bodyTextContains, actualBody);
   const body: unknown = getBody<TBody>(actualBody);
 
-  assert.ok(
-    typeof body === "string",
-    `Expected response body to be text; received ${formatValue(body)}`,
-  );
-  assert.ok(
-    body.includes(expectedText),
-    `Expected response body text to contain ${formatValue(expectedText)}; received ${formatValue(body)}`,
-  );
+  assertBodyIsText(scope, body, "text");
+  check(body.includes(expectedText), scope, (format) => ({
+    message: `Expected response body text to contain ${format.value(expectedText)}; received ${format.value(body)}`,
+  }));
 }
 
 export function bodyTextMatches<TBody>(
   actualBody: BodyAssertionTarget<TBody> & TextBodyGuard<TBody>,
   expectedText: string,
 ) {
+  const scope = scopeFor("bodyTextMatches", bodyTextMatches, actualBody);
   const body: unknown = getBody<TBody>(actualBody);
 
-  assert.ok(
-    typeof body === "string",
-    `Expected response body to be text; received ${formatValue(body)}`,
-  );
-  assert.strictEqual(
-    body,
-    expectedText,
-    `Response body text did not match the expected text; expected ${formatValue(expectedText)}, received ${formatValue(body)}`,
-  );
+  assertBodyIsText(scope, body, "text");
+  check(body === expectedText, scope, (format) => ({
+    message: `Response body text did not match the expected text; expected ${format.value(expectedText)}, received ${format.value(body)}`,
+    actual: format.previewAt(body, []),
+    expected: format.previewAt(expectedText, []),
+    operator: "strictEqual",
+  }));
 }
 
 /** Checks that the response is a PNG and the body starts with a PNG signature. */
 export function bodyIsPng<TBody>(
   actualBody: RequestResult<TBody> & ArrayBufferBodyGuard<TBody>,
 ) {
-  assertImageContentType(actualBody, "image/png");
+  const scope = scopeFor("bodyIsPng", bodyIsPng, actualBody);
+  assertImageContentType(scope, actualBody, "image/png");
 
-  const bytes = bytesFromArrayBuffer(getBody<TBody>(actualBody));
+  const body = getBody<unknown>(actualBody);
+  const bytes = bytesFromArrayBuffer(scope, body);
 
-  assert.deepStrictEqual(
-    Array.from(bytes.slice(0, 8)),
-    [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a],
-    `Expected response body to be a PNG image; received ${formatValue(getBody<unknown>(actualBody))}`,
+  check(
+    startsWithBytes(bytes, [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
+    scope,
+    (format) => ({
+      message: `Expected response body to be a PNG image; received ${format.value(body)}`,
+    }),
   );
 }
 
@@ -162,19 +180,19 @@ export function bodyIsPng<TBody>(
 export function bodyIsJpeg<TBody>(
   actualBody: RequestResult<TBody> & ArrayBufferBodyGuard<TBody>,
 ) {
-  assertImageContentType(actualBody, "image/jpeg");
+  const scope = scopeFor("bodyIsJpeg", bodyIsJpeg, actualBody);
+  assertImageContentType(scope, actualBody, "image/jpeg");
 
-  const bytes = bytesFromArrayBuffer(getBody<TBody>(actualBody));
+  const body = getBody<unknown>(actualBody);
+  const bytes = bytesFromArrayBuffer(scope, body);
 
-  assert.deepStrictEqual(
-    Array.from(bytes.slice(0, 3)),
-    [0xff, 0xd8, 0xff],
-    `Expected response body to be a JPEG image; received ${formatValue(getBody<unknown>(actualBody))}`,
-  );
-  assert.deepStrictEqual(
-    Array.from(bytes.slice(-2)),
-    [0xff, 0xd9],
-    `Expected response body to be a JPEG image; received ${formatValue(getBody<unknown>(actualBody))}`,
+  check(
+    startsWithBytes(bytes, [0xff, 0xd8, 0xff]) &&
+      isDeepStrictEqual(Array.from(bytes.slice(-2)), [0xff, 0xd9]),
+    scope,
+    (format) => ({
+      message: `Expected response body to be a JPEG image; received ${format.value(body)}`,
+    }),
   );
 }
 
@@ -182,20 +200,20 @@ export function bodyIsJpeg<TBody>(
 export function bodyIsWebp<TBody>(
   actualBody: RequestResult<TBody> & ArrayBufferBodyGuard<TBody>,
 ) {
-  assertImageContentType(actualBody, "image/webp");
+  const scope = scopeFor("bodyIsWebp", bodyIsWebp, actualBody);
+  assertImageContentType(scope, actualBody, "image/webp");
 
-  const bytes = bytesFromArrayBuffer(getBody<TBody>(actualBody));
+  const body = getBody<unknown>(actualBody);
+  const bytes = bytesFromArrayBuffer(scope, body);
   const decoder = new TextDecoder();
 
-  assert.strictEqual(
-    decoder.decode(bytes.slice(0, 4)),
-    "RIFF",
-    `Expected response body to be a WEBP image; received ${formatValue(getBody<unknown>(actualBody))}`,
-  );
-  assert.strictEqual(
-    decoder.decode(bytes.slice(8, 12)),
-    "WEBP",
-    `Expected response body to be a WEBP image; received ${formatValue(getBody<unknown>(actualBody))}`,
+  check(
+    decoder.decode(bytes.slice(0, 4)) === "RIFF" &&
+      decoder.decode(bytes.slice(8, 12)) === "WEBP",
+    scope,
+    (format) => ({
+      message: `Expected response body to be a WEBP image; received ${format.value(body)}`,
+    }),
   );
 }
 
@@ -203,18 +221,15 @@ export function bodyIsWebp<TBody>(
 export function bodyIsSvg<TBody>(
   actualBody: RequestResult<TBody> & TextBodyGuard<TBody>,
 ) {
-  assertImageContentType(actualBody, "image/svg+xml");
+  const scope = scopeFor("bodyIsSvg", bodyIsSvg, actualBody);
+  assertImageContentType(scope, actualBody, "image/svg+xml");
 
   const body: unknown = getBody<TBody>(actualBody);
 
-  assert.ok(
-    typeof body === "string",
-    `Expected response body to be SVG text; received ${formatValue(body)}`,
-  );
-  assert.ok(
-    body.includes("<svg") && body.includes("</svg>"),
-    `Expected response body to be an SVG image; received ${formatValue(body)}`,
-  );
+  assertBodyIsText(scope, body, "SVG text");
+  check(body.includes("<svg") && body.includes("</svg>"), scope, (format) => ({
+    message: `Expected response body to be an SVG image; received ${format.value(body)}`,
+  }));
 }
 
 export function bodyHasProperty<
@@ -225,22 +240,16 @@ export function bodyHasProperty<
   propertyName: TKey,
   expectedValue?: NoInfer<BodyPropertyValue<TBody, TKey>>,
 ) {
+  const scope = scopeFor("bodyHasProperty", bodyHasProperty, actualBody);
   const body: unknown = getBody<TBody>(actualBody);
-  assertBodyIsObject(body);
+  assertBodyIsObject(scope, body);
 
-  assert.ok(
-    Object.hasOwn(body, propertyName),
-    `Expected response body to include property "${String(propertyName)}"; available properties: ${formatAvailablePropertyNames(body)}; received ${formatValue(body)}`,
-  );
+  check(Object.hasOwn(body, propertyName), scope, (format) => ({
+    message: missingPropertyMessage(body, propertyName, format),
+  }));
 
   if (arguments.length === 3) {
-    const actualValue: unknown = body[propertyName];
-
-    assert.deepStrictEqual(
-      actualValue,
-      expectedValue,
-      `Response body property "${String(propertyName)}" did not match the expected value; expected ${formatValue(expectedValue)}, received ${formatValue(actualValue)}`,
-    );
+    expectPropertyValue(scope, body, propertyName, expectedValue);
   }
 }
 
@@ -249,71 +258,76 @@ export function bodyPathEquals<TExpected>(
   path: string | readonly PathPart[],
   expectedValue: TExpected,
 ) {
-  const actualValue = getValueAtPath(getBody(actualBody), parsePath(path));
+  const scope = scopeFor("bodyPathEquals", bodyPathEquals, actualBody);
+  const body = getBody(actualBody);
+  const pathParts = parsePath(path);
+  const actualValue = getValueAtPath(body, pathParts);
 
-  assert.deepStrictEqual(
-    actualValue,
-    expectedValue,
-    `Response body path "${formatPath(path)}" did not match the expected value; expected ${formatValue(expectedValue)}, received ${formatValue(actualValue)}`,
-  );
+  check(isDeepStrictEqual(actualValue, expectedValue), scope, (format) => ({
+    message: `Response body path "${formatPath(path)}" did not match the expected value; expected ${format.value(expectedValue, pathParts)}, received ${format.valueAt(body, pathParts)}`,
+    actual: format.previewAt(body, pathParts),
+    expected: format.previewAt(expectedValue, []),
+    operator: "deepStrictEqual",
+  }));
 }
 
 export function bodyIncludesProperties<TBody>(
   actualBody: BodyAssertionTarget<TBody> & ObjectBodyGuard<TBody>,
   expectedProperties: NoInfer<BodyProperties<TBody>>,
 ) {
+  const scope = scopeFor(
+    "bodyIncludesProperties",
+    bodyIncludesProperties,
+    actualBody,
+  );
   const body: unknown = getBody<TBody>(actualBody);
-  assertBodyIsObject(body);
+  assertBodyIsObject(scope, body);
 
   for (const [propertyName, expectedValue] of Object.entries(
     expectedProperties as object,
   )) {
-    assert.ok(
-      Object.hasOwn(body, propertyName),
-      `Expected response body to include property "${propertyName}"; available properties: ${formatAvailablePropertyNames(body)}; received ${formatValue(body)}`,
-    );
+    check(Object.hasOwn(body, propertyName), scope, (format) => ({
+      message: missingPropertyMessage(body, propertyName, format),
+    }));
 
-    const actualValue: unknown = body[propertyName];
-
-    assert.deepStrictEqual(
-      actualValue,
-      expectedValue,
-      `Response body property "${propertyName}" did not match the expected value; expected ${formatValue(expectedValue)}, received ${formatValue(actualValue)}`,
-    );
+    expectPropertyValue(scope, body, propertyName, expectedValue);
   }
 }
 
 export function bodyIsArray<TItem = unknown>(
   actualBody: BodyAssertionTarget<unknown>,
 ): asserts actualBody is TItem[] | RequestResult<TItem[]> {
-  assert.ok(
-    Array.isArray(getBody(actualBody)),
-    `Expected response body to be an array; received ${formatValue(getBody<unknown>(actualBody))}`,
-  );
+  getArrayBody(scopeFor("bodyIsArray", bodyIsArray, actualBody));
 }
 
 export function bodyArrayLengthIs<TBody>(
   actualBody: BodyAssertionTarget<TBody> & ArrayBodyGuard<TBody>,
   expectedLength: number,
 ) {
-  const body = getArrayBody(actualBody);
+  const scope = scopeFor("bodyArrayLengthIs", bodyArrayLengthIs, actualBody);
+  const body = getArrayBody(scope);
 
-  assert.strictEqual(
-    body.length,
-    expectedLength,
-    `Response body array length did not match ${expectedLength}; received length ${body.length}`,
-  );
+  check(body.length === expectedLength, scope, () => ({
+    message: `Response body array length did not match ${expectedLength}; received length ${body.length}`,
+    actual: body.length,
+    expected: expectedLength,
+    operator: "strictEqual",
+  }));
 }
 
 export function bodyArrayContains<TBody>(
   actualBody: BodyAssertionTarget<TBody> & ArrayBodyGuard<TBody>,
   expectedItem: NoInfer<ArrayItem<TBody>>,
 ) {
-  const body = getArrayBody(actualBody);
+  const scope = scopeFor("bodyArrayContains", bodyArrayContains, actualBody);
+  const body = getArrayBody(scope);
 
-  assert.ok(
+  check(
     body.some((item) => isDeepStrictEqual(item, expectedItem)),
-    `Expected response body array to contain ${formatValue(expectedItem)}; received ${formatValue(body)}`,
+    scope,
+    (format) => ({
+      message: `Expected response body array to contain ${format.value(expectedItem, [0])}; received ${format.value(body)}`,
+    }),
   );
 }
 
@@ -322,97 +336,118 @@ export function bodyArrayContainsItemMatching<TBody>(
   predicate: (item: NoInfer<ArrayItem<TBody>>) => boolean,
   message = "Expected response body array to contain an item matching the expected condition",
 ) {
-  const body = getArrayBody(actualBody) as ArrayItem<TBody>[];
+  const scope = scopeFor(
+    "bodyArrayContainsItemMatching",
+    bodyArrayContainsItemMatching,
+    actualBody,
+  );
+  const body = getArrayBody(scope) as ArrayItem<TBody>[];
 
   for (const [index, item] of body.entries()) {
     let passed: boolean;
     try {
       passed = predicate(item);
     } catch (error) {
-      throw assertionErrorWithCause({
-        actual: item,
-        cause: error,
+      fail(scope, (format) => ({
+        message: `Response body array predicate threw at index ${index} while evaluating received item ${format.valueAt(body, [index])}: ${formatThrown(error)}`,
+        actual: format.previewAt(body, [index]),
         expected: true,
-        message: `Response body array predicate threw at index ${index} while evaluating received item ${formatValue(item)}: ${formatThrown(error)}`,
         operator: "bodyArrayContainsItemMatching predicate",
-        stackStartFn: bodyArrayContainsItemMatching,
-      });
+        cause: error,
+      }));
     }
 
-    assert.ok(
-      !isThenable(passed),
-      `Response body array predicate must be synchronous; received a thenable at index ${index}`,
-    );
+    check(!isThenable(passed), scope, () => ({
+      message: `Response body array predicate must be synchronous; received a thenable at index ${index}`,
+    }));
 
     if (passed) {
       return;
     }
   }
 
-  assert.fail(`${message}; received ${formatValue(body)}`);
+  fail(scope, (format) => ({
+    message: `${message}; received ${format.value(body)}`,
+  }));
 }
 
 export function bodyArrayIsNotEmpty<TBody>(
   actualBody: BodyAssertionTarget<TBody> & ArrayBodyGuard<TBody>,
 ) {
-  const body = getArrayBody(actualBody);
-
-  assert.ok(
-    body.length > 0,
-    `Expected response body array to contain at least one item; received length ${body.length}`,
+  const scope = scopeFor(
+    "bodyArrayIsNotEmpty",
+    bodyArrayIsNotEmpty,
+    actualBody,
   );
+  const body = getArrayBody(scope);
+
+  check(body.length > 0, scope, () => ({
+    message: `Expected response body array to contain at least one item; received length ${body.length}`,
+  }));
 }
 
 export function bodyArrayIsEmpty<TBody>(
   actualBody: BodyAssertionTarget<TBody> & ArrayBodyGuard<TBody>,
 ) {
-  const body = getArrayBody(actualBody);
+  const scope = scopeFor("bodyArrayIsEmpty", bodyArrayIsEmpty, actualBody);
+  const body = getArrayBody(scope);
 
-  assert.strictEqual(
-    body.length,
-    0,
-    `Expected response body array to be empty; received length ${body.length}`,
-  );
+  check(body.length === 0, scope, () => ({
+    message: `Expected response body array to be empty; received length ${body.length}`,
+    actual: body.length,
+    expected: 0,
+    operator: "strictEqual",
+  }));
 }
 
 export function bodyHasLength<TBody>(
   actualBody: BodyAssertionTarget<TBody> & LengthBodyGuard<TBody>,
   expectedLength: number,
 ) {
+  const scope = scopeFor("bodyHasLength", bodyHasLength, actualBody);
   const body: unknown = getBody<TBody>(actualBody);
 
-  assertHasLength(body);
-  assert.strictEqual(
-    body.length,
-    expectedLength,
-    `Response body length did not match ${expectedLength}; received length ${body.length}`,
-  );
+  assertHasLength(scope, body);
+  check(body.length === expectedLength, scope, () => ({
+    message: `Response body length did not match ${expectedLength}; received length ${body.length}`,
+    actual: body.length,
+    expected: expectedLength,
+    operator: "strictEqual",
+  }));
 }
 
 export function bodyLengthIsGreaterThan<TBody>(
   actualBody: BodyAssertionTarget<TBody> & LengthBodyGuard<TBody>,
   expectedMinimumLength: number,
 ) {
+  const scope = scopeFor(
+    "bodyLengthIsGreaterThan",
+    bodyLengthIsGreaterThan,
+    actualBody,
+  );
   const body: unknown = getBody<TBody>(actualBody);
 
-  assertHasLength(body);
-  assert.ok(
-    body.length > expectedMinimumLength,
-    `Expected response body length to be greater than ${expectedMinimumLength}; received length ${body.length}`,
-  );
+  assertHasLength(scope, body);
+  check(body.length > expectedMinimumLength, scope, () => ({
+    message: `Expected response body length to be greater than ${expectedMinimumLength}; received length ${body.length}`,
+  }));
 }
 
 export function bodyLengthIsAtLeast<TBody>(
   actualBody: BodyAssertionTarget<TBody> & LengthBodyGuard<TBody>,
   expectedMinimumLength: number,
 ) {
+  const scope = scopeFor(
+    "bodyLengthIsAtLeast",
+    bodyLengthIsAtLeast,
+    actualBody,
+  );
   const body: unknown = getBody<TBody>(actualBody);
 
-  assertHasLength(body);
-  assert.ok(
-    body.length >= expectedMinimumLength,
-    `Expected response body length to be at least ${expectedMinimumLength}; received length ${body.length}`,
-  );
+  assertHasLength(scope, body);
+  check(body.length >= expectedMinimumLength, scope, () => ({
+    message: `Expected response body length to be at least ${expectedMinimumLength}; received length ${body.length}`,
+  }));
 }
 
 export function bodyObjectIsEmpty(
@@ -420,17 +455,15 @@ export function bodyObjectIsEmpty(
 ): asserts actualBody is
   | Record<string, never>
   | RequestResult<Record<string, never>> {
+  const scope = scopeFor("bodyObjectIsEmpty", bodyObjectIsEmpty, actualBody);
   const body = getBody(actualBody);
 
-  assert.ok(
-    isObjectBody(body),
-    `Expected response body to be a non-array object; received ${formatValue(body)}`,
-  );
-  assert.deepStrictEqual(
-    Object.keys(body),
-    [],
-    `Expected response body object to be empty; received properties: ${formatAvailablePropertyNames(body)}`,
-  );
+  check(isObjectBody(body), scope, (format) => ({
+    message: `Expected response body to be a non-array object; received ${format.value(body)}`,
+  }));
+  check(Object.keys(body).length === 0, scope, (format) => ({
+    message: `Expected response body object to be empty; received properties: ${formatAvailablePropertyNames(body, format)}`,
+  }));
 }
 
 /**
@@ -438,12 +471,12 @@ export function bodyObjectIsEmpty(
  * Use responseIsNoContent to assert a 204 response status.
  */
 export function bodyIsNoContent(actualBody: BodyAssertionTarget<unknown>) {
+  const scope = scopeFor("bodyIsNoContent", bodyIsNoContent, actualBody);
   const body = getBody(actualBody);
 
-  assert.ok(
-    body == null || body === "",
-    `Expected response body to have no content; received ${formatValue(body)}`,
-  );
+  check(body == null || body === "", scope, (format) => ({
+    message: `Expected response body to have no content; received ${format.value(body)}`,
+  }));
 }
 
 export function bodyMatches<TBody>(
@@ -451,58 +484,105 @@ export function bodyMatches<TBody>(
   predicate: (body: NoInfer<TBody>) => boolean,
   message = "Response body did not match the expected condition",
 ) {
+  const scope = scopeFor("bodyMatches", bodyMatches, actualBody);
   const body = getBody(actualBody);
 
   let passed: boolean;
   try {
     passed = predicate(body);
   } catch (error) {
-    throw assertionErrorWithCause({
-      actual: body,
-      cause: error,
+    fail(scope, (format) => ({
+      message: `Response body predicate threw while evaluating received body ${format.value(body)}: ${formatThrown(error)}`,
+      actual: format.previewAt(body, []),
       expected: true,
-      message: `Response body predicate threw while evaluating received body ${formatValue(body)}: ${formatThrown(error)}`,
       operator: "bodyMatches predicate",
-      stackStartFn: bodyMatches,
-    });
+      cause: error,
+    }));
   }
 
-  assert.ok(
-    !isThenable(passed),
-    "Response body predicate must be synchronous; received a thenable",
-  );
+  check(!isThenable(passed), scope, () => ({
+    message: "Response body predicate must be synchronous; received a thenable",
+  }));
 
-  assert.ok(passed, `${message}; received ${formatValue(body)}`);
+  check(passed, scope, (format) => ({
+    message: `${message}; received ${format.value(body)}`,
+  }));
+}
+
+function scopeFor(
+  assertion: string,
+  stackStartFn: StackStartFn,
+  target: unknown,
+): AssertionScope {
+  return { assertion, stackStartFn, target };
+}
+
+function expectPropertyValue(
+  scope: AssertionScope,
+  body: Record<PropertyKey, unknown>,
+  propertyName: PropertyKey,
+  expectedValue: unknown,
+) {
+  const actualValue: unknown = body[propertyName];
+
+  check(isDeepStrictEqual(actualValue, expectedValue), scope, (format) => ({
+    message: `Response body property "${String(propertyName)}" did not match the expected value; expected ${format.value(expectedValue, [propertyName])}, received ${format.valueAt(body, [propertyName])}`,
+    actual: format.previewAt(body, [propertyName]),
+    expected: format.previewAt({ [propertyName]: expectedValue }, [
+      propertyName,
+    ]),
+    operator: "deepStrictEqual",
+  }));
+}
+
+function missingPropertyMessage(
+  body: Record<PropertyKey, unknown>,
+  propertyName: PropertyKey,
+  format: FailureFormatter,
+): string {
+  return `Expected response body to include property "${String(propertyName)}"; available properties: ${formatAvailablePropertyNames(body, format)}; received ${format.value(body)}`;
+}
+
+function assertBodyIsText(
+  scope: AssertionScope,
+  body: unknown,
+  description: string,
+): asserts body is string {
+  check(typeof body === "string", scope, (format) => ({
+    message: `Expected response body to be ${description}; received ${format.value(body)}`,
+  }));
 }
 
 function assertBodyIsObject(
+  scope: AssertionScope,
   body: unknown,
 ): asserts body is Record<PropertyKey, unknown> {
-  assert.ok(
-    typeof body === "object" && body !== null,
-    `Expected response body to be a non-null object; received ${formatValue(body)}`,
-  );
+  check(typeof body === "object" && body !== null, scope, (format) => ({
+    message: `Expected response body to be a non-null object; received ${format.value(body)}`,
+  }));
 }
 
-function getArrayBody(actualBody: BodyAssertionTarget<unknown>): unknown[] {
-  const body = getBody(actualBody);
+function getArrayBody(scope: AssertionScope): unknown[] {
+  const body = getBody(scope.target);
 
-  assert.ok(
-    Array.isArray(body),
-    `Expected response body to be an array; received ${formatValue(body)}`,
-  );
+  check(Array.isArray(body), scope, (format) => ({
+    message: `Expected response body to be an array; received ${format.value(body)}`,
+  }));
 
   return body;
 }
 
-function assertHasLength(body: unknown): asserts body is { length: number } {
-  assert.ok(
-    hasLength(body),
-    `Expected response body to have a numeric length property; received ${formatValue(body)}`,
-  );
+function assertHasLength(
+  scope: AssertionScope,
+  body: unknown,
+): asserts body is { length: number } {
+  check(hasLength(body), scope, (format) => ({
+    message: `Expected response body to have a numeric length property; received ${format.value(body)}`,
+  }));
 }
 
 function assertImageContentType(
+  scope: AssertionScope,
   actualBody: RequestResult<unknown>,
   expectedContentType: string,
 ) {
@@ -510,70 +590,33 @@ function assertImageContentType(
   const contentType = response.headers.get("content-type");
   const actualContentType = contentType?.split(";")[0]?.trim().toLowerCase();
 
-  assert.strictEqual(
-    actualContentType,
-    expectedContentType,
-    `Expected response content-type to be ${formatValue(expectedContentType)}; received ${formatValue(contentType)}`,
-  );
+  check(actualContentType === expectedContentType, scope, (format) => ({
+    message: `Expected response content-type to be ${format.value(expectedContentType)}; received ${format.headerValue("content-type", contentType)}`,
+    actual: actualContentType,
+    expected: expectedContentType,
+    operator: "strictEqual",
+  }));
 }
 
-function bytesFromArrayBuffer(body: unknown): Uint8Array {
-  assert.ok(
-    body instanceof ArrayBuffer,
-    `Expected response body to be an ArrayBuffer; received ${formatValue(body)}`,
-  );
+function bytesFromArrayBuffer(
+  scope: AssertionScope,
+  body: unknown,
+): Uint8Array {
+  check(body instanceof ArrayBuffer, scope, (format) => ({
+    message: `Expected response body to be an ArrayBuffer; received ${format.value(body)}`,
+  }));
 
   return new Uint8Array(body);
 }
 
-function deepPartialMatches(
-  actual: unknown,
-  expectedPartial: unknown,
-): boolean {
-  if (Array.isArray(expectedPartial)) {
-    if (!Array.isArray(actual) || actual.length < expectedPartial.length) {
-      return false;
-    }
-
-    const actualArray = actual as unknown as Record<PropertyKey, unknown>;
-    const expectedArray = expectedPartial as unknown as Record<
-      PropertyKey,
-      unknown
-    >;
-    return Reflect.ownKeys(expectedPartial)
-      .filter((key) => key !== "length")
-      .every(
-        (key) =>
-          Object.hasOwn(actual, key) &&
-          deepPartialMatches(actualArray[key], expectedArray[key]),
-      );
-  }
-
-  if (isPlainObject(expectedPartial)) {
-    if (!isPlainObject(actual)) {
-      return false;
-    }
-
-    return Reflect.ownKeys(expectedPartial).every(
-      (key) =>
-        Object.hasOwn(actual, key) &&
-        deepPartialMatches(actual[key], expectedPartial[key]),
-    );
-  }
-
-  return isDeepStrictEqual(actual, expectedPartial);
+function startsWithBytes(bytes: Uint8Array, prefix: readonly number[]) {
+  return prefix.every((byte, index) => bytes[index] === byte);
 }
 
-function isPlainObject(value: unknown): value is Record<PropertyKey, unknown> {
-  if (typeof value !== "object" || value === null || Array.isArray(value)) {
-    return false;
-  }
-
-  const prototype = Object.getPrototypeOf(value);
-  return prototype === Object.prototype || prototype === null;
-}
-
-function getValueAtPath(body: unknown, pathParts: readonly PathPart[]): unknown {
+function getValueAtPath(
+  body: unknown,
+  pathParts: readonly PathPart[],
+): unknown {
   return pathParts.reduce<unknown>((currentValue, pathPart) => {
     if (currentValue == null) {
       return undefined;
@@ -682,6 +725,7 @@ function isObjectBody(body: unknown): body is Record<string, unknown> {
 
 function formatAvailablePropertyNames(
   body: Record<PropertyKey, unknown>,
+  format: FailureFormatter,
 ): string {
   const propertyNames = Reflect.ownKeys(body);
 
@@ -689,5 +733,12 @@ function formatAvailablePropertyNames(
     return "none";
   }
 
-  return propertyNames.map((propertyName) => formatValue(propertyName)).join(", ");
+  const shown = propertyNames
+    .slice(0, 30)
+    .map((propertyName) => format.value(propertyName))
+    .join(", ");
+
+  return propertyNames.length > 30
+    ? `${shown}, … ${propertyNames.length - 30} more`
+    : shown;
 }

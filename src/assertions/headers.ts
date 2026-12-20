@@ -1,9 +1,11 @@
-import * as assert from "node:assert";
 import {
-  assertionErrorWithCause,
+  check,
+  fail,
   formatThrown,
-  formatValue,
   isThenable,
+  type AssertionScope,
+  type StackStartFn,
+  type FailureFormatter,
 } from "./format.js";
 import { getResponse, type ResponseAssertionTarget } from "./targets.js";
 
@@ -11,12 +13,29 @@ export function headerExists(
   response: ResponseAssertionTarget,
   headerName: string,
 ) {
+  const scope = scopeFor("headerExists", headerExists, response);
   const actual = getResponse(response);
 
-  assert.ok(
-    actual.headers.has(headerName),
-    missingHeaderMessage(actual.headers, headerName),
-  );
+  check(actual.headers.has(headerName), scope, (format) => ({
+    message: missingHeaderMessage(actual.headers, headerName, format),
+  }));
+}
+
+/**
+ * Checks that the response has no header named `headerName`, compared
+ * case-insensitively. A header with an empty value counts as present. The
+ * failure message names the header but never prints its value.
+ */
+export function headerIsAbsent(
+  response: ResponseAssertionTarget,
+  headerName: string,
+) {
+  const scope = scopeFor("headerIsAbsent", headerIsAbsent, response);
+  const actual = getResponse(response);
+
+  check(!actual.headers.has(headerName), scope, (format) => ({
+    message: `Expected response header ${format.value(headerName)} to be absent; it was present (value not shown)`,
+  }));
 }
 
 export function headerIs(
@@ -24,13 +43,10 @@ export function headerIs(
   headerName: string,
   expectedValue: string,
 ) {
-  const actual = getResponse(response);
-  const headerValue = actual.headers.get(headerName);
-
-  assert.strictEqual(
-    headerValue,
+  expectHeaderValue(
+    scopeFor("headerIs", headerIs, response),
+    headerName,
     expectedValue,
-    `Response header "${headerName}" did not match the expected value; expected ${formatValue(expectedValue)}, received ${formatHeaderValue(headerValue)}${formatAvailableHeadersSuffix(actual.headers)}`,
   );
 }
 
@@ -39,13 +55,13 @@ export function headerIncludes(
   headerName: string,
   expectedValue: string,
 ) {
+  const scope = scopeFor("headerIncludes", headerIncludes, response);
   const actual = getResponse(response);
   const headerValue = actual.headers.get(headerName);
 
-  assert.ok(
-    headerValue?.includes(expectedValue),
-    `Response header "${headerName}" did not include ${formatValue(expectedValue)}; received ${formatHeaderValue(headerValue)}${formatAvailableHeadersSuffix(actual.headers)}`,
-  );
+  check(headerValue?.includes(expectedValue), scope, (format) => ({
+    message: `Response header "${headerName}" did not include ${format.headerValue(headerName, expectedValue)}; received ${format.headerValue(headerName, headerValue)}${formatAvailableHeadersSuffix(actual.headers, format)}`,
+  }));
 }
 
 export function headerMatches(
@@ -53,14 +69,18 @@ export function headerMatches(
   headerName: string,
   expectedPattern: RegExp,
 ) {
+  const scope = scopeFor("headerMatches", headerMatches, response);
   const actual = getResponse(response);
   const headerValue = actual.headers.get(headerName);
 
   expectedPattern.lastIndex = 0;
 
-  assert.ok(
+  check(
     headerValue != null && expectedPattern.test(headerValue),
-    `Response header "${headerName}" did not match ${expectedPattern}; received ${formatHeaderValue(headerValue)}${formatAvailableHeadersSuffix(actual.headers)}`,
+    scope,
+    (format) => ({
+      message: `Response header "${headerName}" did not match ${String(expectedPattern)}; received ${format.headerValue(headerName, headerValue)}${formatAvailableHeadersSuffix(actual.headers, format)}`,
+    }),
   );
 }
 
@@ -70,59 +90,93 @@ export function headerSatisfies(
   predicate: (headerValue: string) => boolean,
   message = `Response header "${headerName}" did not match the expected condition`,
 ) {
+  const scope = scopeFor("headerSatisfies", headerSatisfies, response);
   const actual = getResponse(response);
   const headerValue = actual.headers.get(headerName);
 
-  assert.ok(
-    headerValue != null,
-    missingHeaderMessage(actual.headers, headerName),
-  );
+  check(headerValue != null, scope, (format) => ({
+    message: missingHeaderMessage(actual.headers, headerName, format),
+  }));
 
   let passed: boolean;
   try {
     passed = predicate(headerValue);
   } catch (error) {
-    throw assertionErrorWithCause({
-      actual: headerValue,
-      cause: error,
+    fail(scope, (format) => ({
+      message: `Response header "${headerName}" predicate threw while evaluating received value ${format.headerValue(headerName, headerValue)}: ${formatThrown(error)}`,
+      actual: format.headerValue(headerName, headerValue),
       expected: true,
-      message: `Response header "${headerName}" predicate threw while evaluating received value ${formatValue(headerValue)}: ${formatThrown(error)}`,
       operator: "headerSatisfies predicate",
-      stackStartFn: headerSatisfies,
-    });
+      cause: error,
+    }));
   }
 
-  assert.ok(
-    !isThenable(passed),
-    `Response header "${headerName}" predicate must be synchronous; received a thenable`,
-  );
+  check(!isThenable(passed), scope, () => ({
+    message: `Response header "${headerName}" predicate must be synchronous; received a thenable`,
+  }));
 
-  assert.ok(
-    passed,
-    `${message}; received ${formatValue(headerValue)} for response header "${headerName}"`,
-  );
+  check(passed, scope, (format) => ({
+    message: `${message}; received ${format.headerValue(headerName, headerValue)} for response header "${headerName}"`,
+  }));
 }
 
 export function headerContentTypeIs(
   response: ResponseAssertionTarget,
   expectedValue: string,
 ) {
-  headerIs(response, "content-type", expectedValue);
+  expectHeaderValue(
+    scopeFor("headerContentTypeIs", headerContentTypeIs, response),
+    "content-type",
+    expectedValue,
+  );
 }
 
-function missingHeaderMessage(headers: Headers, headerName: string): string {
-  return `Expected response header "${headerName}" to exist; available headers: ${formatAvailableHeaderNames(headers)}`;
+function scopeFor(
+  assertion: string,
+  stackStartFn: StackStartFn,
+  target: ResponseAssertionTarget,
+): AssertionScope {
+  return { assertion, stackStartFn, target };
 }
 
-function formatHeaderValue(value: string | null): string {
-  return value == null ? "missing" : formatValue(value);
+function expectHeaderValue(
+  scope: AssertionScope,
+  headerName: string,
+  expectedValue: string,
+) {
+  const actual = getResponse(scope.target as ResponseAssertionTarget);
+  const headerValue = actual.headers.get(headerName);
+
+  check(headerValue === expectedValue, scope, (format) => ({
+    message: `Response header "${headerName}" did not match the expected value; expected ${format.headerValue(headerName, expectedValue)}, received ${format.headerValue(headerName, headerValue)}${formatAvailableHeadersSuffix(actual.headers, format)}`,
+    actual:
+      headerValue == null
+        ? null
+        : format.headerPreview(headerName, headerValue),
+    expected: format.headerPreview(headerName, expectedValue),
+    operator: "strictEqual",
+  }));
 }
 
-function formatAvailableHeadersSuffix(headers: Headers): string {
-  return `; available headers: ${formatAvailableHeaderNames(headers)}`;
+function missingHeaderMessage(
+  headers: Headers,
+  headerName: string,
+  format: FailureFormatter,
+): string {
+  return `Expected response header "${headerName}" to exist; available headers: ${formatAvailableHeaderNames(headers, format)}`;
 }
 
-function formatAvailableHeaderNames(headers: Headers): string {
+function formatAvailableHeadersSuffix(
+  headers: Headers,
+  format: FailureFormatter,
+): string {
+  return `; available headers: ${formatAvailableHeaderNames(headers, format)}`;
+}
+
+function formatAvailableHeaderNames(
+  headers: Headers,
+  format: FailureFormatter,
+): string {
   if (typeof headers.keys !== "function") {
     return "unknown";
   }
@@ -133,5 +187,5 @@ function formatAvailableHeaderNames(headers: Headers): string {
     return "none";
   }
 
-  return headerNames.map((headerName) => formatValue(headerName)).join(", ");
+  return headerNames.map((headerName) => format.value(headerName)).join(", ");
 }

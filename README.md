@@ -59,6 +59,12 @@ interface RequestResult<TResponse = unknown> {
   headers: Record<string, string>;
   data: TResponse;
   response: Response;
+  request?: RequestMetadata; // set by lighty requests
+}
+
+interface RequestMetadata {
+  method: HttpMethod;
+  url: string; // credentials, fragments and sensitive query values removed
 }
 ```
 
@@ -325,6 +331,36 @@ lightyAssert.responseRedirectsTo(result, "/get");
 
 All assertion helpers use Node's `node:assert` module and throw `AssertionError` with detailed failure messages.
 
+### Failure Messages
+
+Failures name the request and the assertion on the first line, then say what
+differed. Partial and exact body assertions point at the first mismatched field,
+and distinguish a missing key from an unequal value:
+
+```text
+GET https://api.example.test/users/42 → 200 · bodyContains
+Response body did not contain the expected partial body
+$.profile.role expected 'admin', received 'viewer'
+```
+
+The request line comes from `result.request`, which lighty requests record. Raw
+bodies and hand-built results without it still work; their failures just omit
+the request. Failure output uses the same redaction as the logger, including
+custom `redactKeys` and `shouldRedact` rules from the request's `logger` option
+(even when logging is off). URLs lose credentials and fragments, sensitive
+query parameters, header values and body fields become `[REDACTED]`, and
+previews are limited in depth, items and length. Cycles print as `[Circular]`,
+and binary and stream bodies are summarized without being read.
+
+The thrown `AssertionError` keeps its operator, and its stack starts at your
+test. Its `actual` and `expected` fields, which test reporters print, hold the
+same redacted previews rather than the original payloads. An error thrown by a
+predicate is available as `error.cause`, unredacted.
+
+Redaction is heuristic: it matches key names and your rules, not values. A secret
+under an innocuous key, or inside a text body, is printed as-is. Add
+`redactKeys` or `shouldRedact` for project-specific fields.
+
 ### Status and Response Assertions
 
 ```js
@@ -358,6 +394,7 @@ lightyAssert.statusCodeIs5xx(result);
 
 ```js
 lightyAssert.headerExists(result, "server");
+lightyAssert.headerIsAbsent(result, "x-debug-token");
 lightyAssert.headerIs(result, "content-type", "application/json");
 lightyAssert.headerIncludes(result, "content-type", "application/json");
 lightyAssert.headerMatches(result, "x-request-id", /^request-\d+$/);
@@ -481,6 +518,11 @@ containing words such as `authorization`, `cookie`, `password`, `secret`,
 and summarize opaque bodies such as strings and form data. Add project-specific
 rules with `redactKeys` or `shouldRedact`. This heuristic redaction is not a
 security boundary; use an appropriately secured logging destination.
+
+The `requestEnd` error summary never copies arbitrary error messages, which can
+contain URLs or response data. Lighty's own errors, timeouts and network
+failures are summarized; other errors are logged by name only. The original
+error is still thrown to your code.
 
 ## Example: Asserting Request Data
 

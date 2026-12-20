@@ -57,7 +57,7 @@ describe("response assertions", () => {
 
     assert.throws(
       () => lightyAssert.statusCodeIs(detailedResponse, 200),
-      /Response status 409 Conflict from 'https:\/\/example\.test\/users' does not match the expected status code 200/,
+      /: https:\/\/example\.test\/users → 409 · statusCodeIs\nResponse status 409 Conflict does not match the expected status code 200(\n|$)/,
     );
     assert.throws(
       () => lightyAssert.responseIsOk(makeResult(500)),

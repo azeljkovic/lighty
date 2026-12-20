@@ -22,6 +22,7 @@ lightyAssert.headerIncludes(result, "content-type", "application/json");
 | Helper | Behavior |
 | --- | --- |
 | `headerExists(response, name)` | Checks that a header is present. |
+| `headerIsAbsent(response, name)` | Checks that a header is not present. An empty header counts as present. The failure names the header without its value. |
 | `headerIs(response, name, value)` | Checks the complete header value. |
 | `headerIncludes(response, name, value)` | Checks that the header value contains text. |
 | `headerMatches(response, name, pattern)` | Checks a regular expression against the header value. |
@@ -42,6 +43,15 @@ lightyAssert.headerContentTypeIs(
   "application/json; charset=utf-8",
 );
 ```
+
+Use `headerIsAbsent` to check that a response does not expose a header:
+
+```ts
+lightyAssert.headerIsAbsent(result, "x-debug-token");
+```
+
+Values of sensitive headers such as `set-cookie` and `authorization` are shown
+as `[REDACTED]` in failure messages.
 
 ## Patterns and custom conditions
 

@@ -207,3 +207,16 @@ The redacted value is:
 ```text
 [REDACTED]
 ```
+
+The same rules redact [assertion failure messages](../assertions/overview#failure-messages)
+for the request's result, even when the logger level is `"off"`.
+
+### Error summaries
+
+`requestEnd` entries never copy an error's message, because messages can embed
+URLs, credentials or response data. `HttpRequestError` and
+`InvalidJsonResponseError` are summarized by status, timeouts and aborts by
+name, and network failures as `fetch failed` with the system error code when
+there is one. Any other error, such as one thrown by a `responseParser`, is
+logged as `<name> thrown; message omitted from logs`. The original error is still
+thrown to the caller unchanged.
