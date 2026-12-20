@@ -1,163 +1,231 @@
-import * as assert from "node:assert";
-import { formatValue } from "./format.js";
+import { check, type AssertionScope, type StackStartFn } from "./format.js";
 import { getResponse, type ResponseAssertionTarget } from "./targets.js";
 
 export function responseIsOk(response: ResponseAssertionTarget) {
+  const scope = scopeFor("responseIsOk", responseIsOk, response);
   const actual = getResponse(response);
 
-  assert.ok(
-    actual.status >= 200 && actual.status <= 299,
-    `Response not ok (outside of range 200-299), received ${formatResponseStatus(actual)}`,
-  );
+  check(actual.status >= 200 && actual.status <= 299, scope, () => ({
+    message: `Response not ok (outside of range 200-299), received ${formatResponseStatus(actual)}`,
+  }));
 }
 
 export function responseIsSuccessful(response: ResponseAssertionTarget) {
-  statusCodeIs2xx(response);
+  expectStatusInRange(
+    scopeFor("responseIsSuccessful", responseIsSuccessful, response),
+    200,
+    299,
+  );
 }
 
 export function responseIsRedirect(response: ResponseAssertionTarget) {
-  statusCodeIs3xx(response);
+  expectStatusInRange(
+    scopeFor("responseIsRedirect", responseIsRedirect, response),
+    300,
+    399,
+  );
 }
 
 export function responseWasRedirectedTo(
   response: ResponseAssertionTarget,
   url: string | URL,
 ) {
+  const scope = scopeFor(
+    "responseWasRedirectedTo",
+    responseWasRedirectedTo,
+    response,
+  );
   const actual = getResponse(response);
   const expectedPathname = expectedRedirectPathname(url);
 
-  assert.strictEqual(
-    actual.redirected,
-    true,
-    `Response was not redirected to ${formatValue(expectedPathname)}`,
-  );
+  check(actual.redirected === true, scope, (format) => ({
+    message: `Response was not redirected to ${format.value(expectedPathname)}`,
+    actual: actual.redirected,
+    expected: true,
+    operator: "strictEqual",
+  }));
 
-  assert.ok(
-    actual.url,
-    `Response redirect target URL was empty; expected ${formatValue(expectedPathname)}`,
-  );
+  check(actual.url, scope, (format) => ({
+    message: `Response redirect target URL was empty; expected ${format.value(expectedPathname)}`,
+  }));
 
-  assert.strictEqual(
-    new URL(actual.url, "http://lighty.local").pathname,
-    expectedPathname,
-    `Response redirect target ${formatValue(actual.url)} does not match the expected path ${formatValue(expectedPathname)}`,
-  );
+  const actualPathname = new URL(actual.url, "http://lighty.local").pathname;
+
+  check(actualPathname === expectedPathname, scope, (format) => ({
+    message: `Response redirect target ${format.value(format.url(actual.url))} does not match the expected path ${format.value(expectedPathname)}`,
+    actual: format.url(actualPathname),
+    expected: format.url(expectedPathname),
+    operator: "strictEqual",
+  }));
 }
 
 export function responseRedirectsTo(
   response: ResponseAssertionTarget,
   url: string | URL,
 ) {
-  statusCodeIs3xx(response);
+  const scope = scopeFor("responseRedirectsTo", responseRedirectsTo, response);
+
+  expectStatusInRange(scope, 300, 399);
 
   const actual = getResponse(response);
   const location = actual.headers.get("location");
   const expectedPathname = expectedRedirectPathname(url);
 
-  assert.ok(
-    location,
-    `Response redirect location header was empty; expected ${formatValue(expectedPathname)}`,
-  );
+  check(location, scope, (format) => ({
+    message: `Response redirect location header was empty; expected ${format.value(expectedPathname)}`,
+  }));
 
-  //The fake base URL, "http://lighty.local",
-  // is only there so relative locations like "/get" can be parsed by URL.
-  // It does not affect absolute redirect URLs.
-  assert.strictEqual(
-    new URL(location, "http://lighty.local").pathname,
-    expectedPathname,
-    `Response redirect location ${formatValue(location)} does not match the expected path ${formatValue(expectedPathname)}`,
-  );
+  // The fake base URL, "http://lighty.local", is only there so relative
+  // locations like "/get" can be parsed by URL. It does not affect absolute
+  // redirect URLs.
+  const locationPathname = new URL(location, "http://lighty.local").pathname;
+
+  check(locationPathname === expectedPathname, scope, (format) => ({
+    message: `Response redirect location ${format.value(format.url(location))} does not match the expected path ${format.value(expectedPathname)}`,
+    actual: format.url(locationPathname),
+    expected: format.url(expectedPathname),
+    operator: "strictEqual",
+  }));
 }
 
 export function responseIsClientError(response: ResponseAssertionTarget) {
-  statusCodeIs4xx(response);
+  expectStatusInRange(
+    scopeFor("responseIsClientError", responseIsClientError, response),
+    400,
+    499,
+  );
 }
 
 export function responseIsCreated(response: ResponseAssertionTarget) {
-  statusCodeIs(response, 201);
+  expectStatus(scopeFor("responseIsCreated", responseIsCreated, response), 201);
 }
 
 export function responseIsAccepted(response: ResponseAssertionTarget) {
-  statusCodeIs(response, 202);
+  expectStatus(
+    scopeFor("responseIsAccepted", responseIsAccepted, response),
+    202,
+  );
 }
 
 export function responseIsNoContent(response: ResponseAssertionTarget) {
-  statusCodeIs(response, 204);
+  expectStatus(
+    scopeFor("responseIsNoContent", responseIsNoContent, response),
+    204,
+  );
 }
 
 export function responseIsBadRequest(response: ResponseAssertionTarget) {
-  statusCodeIs(response, 400);
+  expectStatus(
+    scopeFor("responseIsBadRequest", responseIsBadRequest, response),
+    400,
+  );
 }
 
 export function responseIsUnauthorized(response: ResponseAssertionTarget) {
-  statusCodeIs(response, 401);
+  expectStatus(
+    scopeFor("responseIsUnauthorized", responseIsUnauthorized, response),
+    401,
+  );
 }
 
 export function responseIsForbidden(response: ResponseAssertionTarget) {
-  statusCodeIs(response, 403);
+  expectStatus(
+    scopeFor("responseIsForbidden", responseIsForbidden, response),
+    403,
+  );
 }
 
 export function responseIsNotFound(response: ResponseAssertionTarget) {
-  statusCodeIs(response, 404);
+  expectStatus(
+    scopeFor("responseIsNotFound", responseIsNotFound, response),
+    404,
+  );
 }
 
 export function responseIsConflict(response: ResponseAssertionTarget) {
-  statusCodeIs(response, 409);
+  expectStatus(
+    scopeFor("responseIsConflict", responseIsConflict, response),
+    409,
+  );
 }
 
 export function responseIsUnprocessableEntity(
   response: ResponseAssertionTarget,
 ) {
-  statusCodeIs(response, 422);
+  expectStatus(
+    scopeFor(
+      "responseIsUnprocessableEntity",
+      responseIsUnprocessableEntity,
+      response,
+    ),
+    422,
+  );
 }
 
 export function responseIsTooManyRequests(response: ResponseAssertionTarget) {
-  statusCodeIs(response, 429);
+  expectStatus(
+    scopeFor("responseIsTooManyRequests", responseIsTooManyRequests, response),
+    429,
+  );
 }
 
 export function responseIsServerError(response: ResponseAssertionTarget) {
-  statusCodeIsInRange(response, 500, 599);
+  expectStatusInRange(
+    scopeFor("responseIsServerError", responseIsServerError, response),
+    500,
+    599,
+  );
 }
 
 export function statusCodeIs2xx(response: ResponseAssertionTarget) {
-  statusCodeIsInRange(response, 200, 299);
+  expectStatusInRange(
+    scopeFor("statusCodeIs2xx", statusCodeIs2xx, response),
+    200,
+    299,
+  );
 }
 
 export function statusCodeIs3xx(response: ResponseAssertionTarget) {
-  statusCodeIsInRange(response, 300, 399);
+  expectStatusInRange(
+    scopeFor("statusCodeIs3xx", statusCodeIs3xx, response),
+    300,
+    399,
+  );
 }
 
 export function statusCodeIs4xx(response: ResponseAssertionTarget) {
-  statusCodeIsInRange(response, 400, 499);
+  expectStatusInRange(
+    scopeFor("statusCodeIs4xx", statusCodeIs4xx, response),
+    400,
+    499,
+  );
 }
 
 export function statusCodeIs5xx(response: ResponseAssertionTarget) {
-  statusCodeIsInRange(response, 500, 599);
+  expectStatusInRange(
+    scopeFor("statusCodeIs5xx", statusCodeIs5xx, response),
+    500,
+    599,
+  );
 }
 
 export function statusCodeIs(
   response: ResponseAssertionTarget,
   statusCode: number,
 ) {
-  const actual = getResponse(response);
-
-  assert.strictEqual(
-    actual.status,
-    statusCode,
-    `Response status ${formatResponseStatus(actual)} does not match the expected status code ${statusCode}`,
-  );
+  expectStatus(scopeFor("statusCodeIs", statusCodeIs, response), statusCode);
 }
 
 export function statusCodeIsOneOf(
   response: ResponseAssertionTarget,
   statusCodes: number[],
 ) {
+  const scope = scopeFor("statusCodeIsOneOf", statusCodeIsOneOf, response);
   const actual = getResponse(response);
 
-  assert.ok(
-    statusCodes.includes(actual.status),
-    `Response status ${formatResponseStatus(actual)} was not one of: ${statusCodes.join(", ")}`,
-  );
+  check(statusCodes.includes(actual.status), scope, () => ({
+    message: `Response status ${formatResponseStatus(actual)} was not one of: ${statusCodes.join(", ")}`,
+  }));
 }
 
 export function statusCodeIsInRange(
@@ -165,26 +233,53 @@ export function statusCodeIsInRange(
   minStatusCode: number,
   maxStatusCode: number,
 ) {
-  const actual = getResponse(response);
-
-  assert.ok(
-    actual.status >= minStatusCode && actual.status <= maxStatusCode,
-    `Response status ${formatResponseStatus(actual)} was not between ${minStatusCode} and ${maxStatusCode}`,
+  expectStatusInRange(
+    scopeFor("statusCodeIsInRange", statusCodeIsInRange, response),
+    minStatusCode,
+    maxStatusCode,
   );
 }
 
+function scopeFor(
+  assertion: string,
+  stackStartFn: StackStartFn,
+  target: ResponseAssertionTarget,
+): AssertionScope {
+  return { assertion, stackStartFn, target };
+}
+
+function expectStatus(scope: AssertionScope, statusCode: number) {
+  const actual = getResponse(scope.target as ResponseAssertionTarget);
+
+  check(actual.status === statusCode, scope, () => ({
+    message: `Response status ${formatResponseStatus(actual)} does not match the expected status code ${statusCode}`,
+    actual: actual.status,
+    expected: statusCode,
+    operator: "strictEqual",
+  }));
+}
+
+function expectStatusInRange(
+  scope: AssertionScope,
+  minStatusCode: number,
+  maxStatusCode: number,
+) {
+  const actual = getResponse(scope.target as ResponseAssertionTarget);
+
+  check(
+    actual.status >= minStatusCode && actual.status <= maxStatusCode,
+    scope,
+    () => ({
+      message: `Response status ${formatResponseStatus(actual)} was not between ${minStatusCode} and ${maxStatusCode}`,
+    }),
+  );
+}
+
+/** The request URL is part of the failure headline, so it is not repeated here. */
 function formatResponseStatus(response: Response): string {
-  const parts = [String(response.status)];
-
-  if (response.statusText) {
-    parts.push(response.statusText);
-  }
-
-  if (response.url) {
-    parts.push(`from ${formatValue(response.url)}`);
-  }
-
-  return parts.join(" ");
+  return response.statusText
+    ? `${response.status} ${response.statusText}`
+    : String(response.status);
 }
 
 function expectedRedirectPathname(url: string | URL): string {

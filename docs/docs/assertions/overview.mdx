@@ -8,7 +8,7 @@ description: Assert on lighty request results, raw Responses, and parsed respons
 
 `lighty` includes assertions for HTTP status, redirects, headers, response bodies,
 and common image formats. They use Node's assertion errors, so a failed assertion
-fails the current test with a message that includes the received value.
+fails the current test with a message that names the request and what differed.
 
 Import assertions individually or use the `lightyAssert` namespace:
 
@@ -37,6 +37,46 @@ lightyAssert.bodyHasProperty(result.data, "ready", true);
 
 Image assertions require the complete `RequestResult`, because they validate both
 the parsed bytes and the response `content-type` header.
+
+## Failure messages
+
+The first line of a failure names the request, its status and the assertion.
+Body assertions then point at the first mismatched field:
+
+```text
+GET https://api.example.test/users/42 → 200 · bodyContains
+Response body did not contain the expected partial body
+$.profile.role expected 'admin', received 'viewer'
+```
+
+`bodyContains` and `bodyEquals` report a missing key as
+`$.profile.role is missing; expected 'admin'`, and `bodyEquals` reports an extra
+key as `$.extra was not expected`. Raw bodies and native `Response` values work
+too; their failures leave out whatever request details they lack.
+
+### Redaction and limits
+
+Failure output is redacted with the same rules as request logging, whatever the
+logger level: URL credentials and fragments are removed, and sensitive query
+parameters, header values and body fields are replaced with `[REDACTED]`.
+Custom `redactKeys` and `shouldRedact` rules on the request's `logger` option
+apply to its results and parsed body, even with `level: "off"`:
+
+```ts
+const result = await client.getRequest("/people/1", {
+  logger: {level: "off", redactKeys: ["ssn"]},
+});
+```
+
+Previews are bounded in depth, array items, keys and string length. Cycles print
+as `[Circular]`, and binary and stream bodies are summarized without being
+read. The `AssertionError` keeps its operator, its stack starts at the calling
+test, and its `actual` and `expected` fields, which reporters print, contain the
+redacted previews. Errors thrown by your predicates stay available, unredacted,
+as `error.cause`.
+
+Redaction matches key names and rules, not values. A secret stored under an
+innocuous key or inside a text body is printed as received.
 
 ## A complete test
 

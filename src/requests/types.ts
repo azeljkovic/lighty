@@ -38,12 +38,24 @@ export type ResponseParserHook<TResponse> =
   | ResponseParser<TResponse>
   | ResponseSchema<TResponse>;
 
+/**
+ * The request that produced a result. `url` is sanitized with the logger's
+ * redaction rules: credentials and fragments are removed and sensitive query
+ * parameters are replaced with `[REDACTED]`.
+ */
+export interface RequestMetadata {
+  method: HttpMethod;
+  url: string;
+}
+
 export interface RequestResult<TResponse = unknown> {
   status: number;
   ok: boolean;
   headers: Record<string, string>;
   data: TResponse;
   response: Response;
+  /** Set on results returned by Lighty requests; optional for hand-built results. */
+  request?: RequestMetadata;
 }
 
 export interface RequestConfig<TBody = unknown, TResponse = unknown> {

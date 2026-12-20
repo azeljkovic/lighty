@@ -82,6 +82,12 @@ interface RequestResult<TResponse = unknown> {
   headers: Record<string, string>;
   data: TResponse;
   response: Response;
+  request?: RequestMetadata; // set by lighty requests
+}
+
+interface RequestMetadata {
+  method: HttpMethod;
+  url: string; // credentials, fragments and sensitive query values removed
 }
 ```
 
@@ -100,6 +106,7 @@ result.ok;
 result.headers["content-type"];
 result.data.name;
 result.response.url;
+result.request?.url; // sanitized request URL, used in assertion failures
 ```
 
 `TResponse` is a compile-time type assertion only. It does not validate the

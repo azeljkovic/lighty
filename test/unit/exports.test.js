@@ -58,6 +58,7 @@ describe("namespace export", () => {
       "headerContentTypeIs",
       "headerExists",
       "headerIncludes",
+      "headerIsAbsent",
       "headerIs",
       "headerMatches",
       "headerSatisfies",
