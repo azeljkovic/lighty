@@ -17,6 +17,8 @@ interface ClientConfig {
   timeoutMs?: number;
   throwOnHttpError?: boolean;
   responseType?: RequestResponseType;
+  responseParser?: ResponseParserHook<unknown>;
+  responseParserScope?: ResponseParserScope;
   redirect?: RequestRedirectMode;
   logger?: RequestLoggerConfig;
 }
@@ -25,7 +27,7 @@ interface ClientConfig {
 Client options are defaults. Per-request options override them.
 
 ```ts
-import {createClient} from "@azeljkovic/lighty";
+import { createClient } from "@azeljkovic/lighty";
 
 const client = createClient({
   baseUrl: "https://api.example.test/v1",

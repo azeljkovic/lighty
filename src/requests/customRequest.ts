@@ -8,19 +8,45 @@ import {
   resolveLogger,
   toLogError,
 } from "../utils/logger.js";
-import { HttpRequestError } from "./errors.js";
+import {
+  HttpRequestError,
+  ResponseParserError,
+  type HttpRequestErrorOptions,
+} from "./errors.js";
 import {
   buildRequestUrl,
   createRequestSignal,
   mergeHeaders,
 } from "./internals.js";
 import { rememberRedactionRules } from "./metadata.js";
-import { applyResponseParser, parseResponseBody } from "./response.js";
-import type { RequestConfig, RequestResult } from "./types.js";
+import { applyResponseParser, decodeResponseBody } from "./response.js";
+import type {
+  RequestConfig,
+  RequestMetadata,
+  RequestResult,
+  ResponseParserScope,
+  SuccessScopedRequestResult,
+} from "./types.js";
 
+/**
+ * Sends a request and decodes its body once.
+ *
+ * With `throwOnHttpError: true`, a non-2xx response throws `HttpRequestError`
+ * before `responseParser` runs. Otherwise `responseParserScope` decides
+ * whether the parser runs on every returned result (`"all"`, the default) or
+ * only on 2xx results (`"success"`), in which case the result is
+ * discriminated on `ok`.
+ */
+export function customRequest<TResponse = unknown, TBody = unknown>(
+  config: RequestConfig<TBody, TResponse> & { responseParserScope: "success" },
+): Promise<SuccessScopedRequestResult<TResponse>>;
+export function customRequest<TResponse = unknown, TBody = unknown>(
+  config: RequestConfig<TBody, TResponse>,
+): Promise<RequestResult<TResponse>>;
 export async function customRequest<TResponse = unknown, TBody = unknown>(
   config: RequestConfig<TBody, TResponse>,
 ): Promise<RequestResult<TResponse>> {
+  const parserScope = resolveResponseParserScope(config.responseParserScope);
   const logger = resolveLogger(config.logger);
   const url = buildRequestUrl(config.url, config.params);
   const requestBody = serializeRequestBody(config.body);
@@ -31,10 +57,13 @@ export async function customRequest<TResponse = unknown, TBody = unknown>(
     },
     config.headers,
   );
+  const requestMetadata = (): RequestMetadata => ({
+    method: config.method,
+    url: redactUrl(url, logger),
+  });
 
   const startedAt = Date.now();
   let response: Response | undefined;
-  let responseBody: TResponse | undefined;
   let requestError: unknown;
 
   await logRequestStart(logger, () => ({
@@ -55,57 +84,85 @@ export async function customRequest<TResponse = unknown, TBody = unknown>(
     });
     response = fetchedResponse;
 
-    const parsedResponseBody = await parseResponseBody(
+    const decoded = await decodeResponseBody(
       fetchedResponse,
       url.toString(),
       config.responseType,
     );
-    responseBody = await applyResponseParser(
-      parsedResponseBody,
-      fetchedResponse,
-      config.responseParser,
-    );
-
-    await logResponse(logger, () => ({
-      method: config.method,
-      url: redactUrl(url, logger),
-      status: fetchedResponse.status,
-      statusText: fetchedResponse.statusText,
-      ok: fetchedResponse.ok,
-      redirected: fetchedResponse.redirected,
-      type: fetchedResponse.type,
-      headers: redactHeaders(
-        Object.fromEntries(fetchedResponse.headers.entries()),
-        logger,
-      ),
-      body: redactBody(responseBody, logger),
-    }));
-
-    if (!response.ok && config.throwOnHttpError === true) {
-      throw new HttpRequestError<TResponse>({
-        status: response.status,
-        statusText: response.statusText,
-        headers: Object.fromEntries(response.headers.entries()),
-        body: responseBody,
-        url: response.url || url.toString(),
-      });
-    }
-
-    const result: RequestResult<TResponse> = {
-      status: response.status,
-      ok: response.ok,
-      headers: Object.fromEntries(response.headers.entries()),
-      data: responseBody,
-      response,
-      request: {
+    const logDecodedResponse = (body: unknown) =>
+      logResponse(logger, () => ({
         method: config.method,
         url: redactUrl(url, logger),
-      },
+        status: fetchedResponse.status,
+        statusText: fetchedResponse.statusText,
+        ok: fetchedResponse.ok,
+        redirected: fetchedResponse.redirected,
+        type: fetchedResponse.type,
+        headers: redactHeaders(
+          Object.fromEntries(fetchedResponse.headers.entries()),
+          logger,
+        ),
+        body: redactBody(body, logger),
+      }));
+
+    // HTTP failures take precedence over decode failures and the parser.
+    if (!fetchedResponse.ok && config.throwOnHttpError === true) {
+      const errorBody = decoded.ok ? decoded.body : decoded.text;
+      await logDecodedResponse(errorBody);
+
+      const options: HttpRequestErrorOptions<unknown> = {
+        status: fetchedResponse.status,
+        statusText: fetchedResponse.statusText,
+        headers: Object.fromEntries(fetchedResponse.headers.entries()),
+        body: errorBody,
+        url: fetchedResponse.url || url.toString(),
+      };
+      if (!decoded.ok) {
+        options.cause = decoded.error;
+      }
+      throw new HttpRequestError(options);
+    }
+
+    if (!decoded.ok) {
+      throw decoded.error;
+    }
+
+    const parser = config.responseParser;
+    let responseBody: unknown = decoded.body;
+
+    if (parser && (fetchedResponse.ok || parserScope === "all")) {
+      try {
+        responseBody = await applyResponseParser(
+          decoded.body,
+          fetchedResponse,
+          parser,
+        );
+      } catch (error) {
+        throw new ResponseParserError({
+          status: fetchedResponse.status,
+          statusText: fetchedResponse.statusText,
+          headers: Object.fromEntries(fetchedResponse.headers.entries()),
+          body: decoded.body,
+          request: requestMetadata(),
+          cause: error,
+        });
+      }
+    }
+
+    await logDecodedResponse(responseBody);
+
+    const result: RequestResult<TResponse> = {
+      status: fetchedResponse.status,
+      ok: fetchedResponse.ok,
+      headers: Object.fromEntries(fetchedResponse.headers.entries()),
+      data: responseBody as TResponse,
+      response: fetchedResponse,
+      request: requestMetadata(),
     };
     rememberRedactionRules(
       typeof responseBody === "object" && responseBody !== null
-        ? [result, response, responseBody]
-        : [result, response],
+        ? [result, fetchedResponse, responseBody]
+        : [result, fetchedResponse],
       logger,
     );
 
@@ -125,6 +182,20 @@ export async function customRequest<TResponse = unknown, TBody = unknown>(
         : { error: toLogError(requestError) }),
     }));
   }
+}
+
+function resolveResponseParserScope(
+  scope: ResponseParserScope | undefined,
+): ResponseParserScope {
+  if (scope === undefined) {
+    return "all";
+  }
+
+  if (scope !== "success" && scope !== "all") {
+    throw new TypeError('responseParserScope must be "success" or "all"');
+  }
+
+  return scope;
 }
 
 function serializeRequestBody(body: unknown): {

@@ -1,29 +1,38 @@
 import { InvalidJsonResponseError } from "./errors.js";
 import type { RequestResponseType, ResponseParserHook } from "./types.js";
 
-export async function parseResponseBody<TResponse>(
+export type DecodedResponseBody =
+  | { ok: true; body: unknown }
+  | { ok: false; error: InvalidJsonResponseError; text: string };
+
+/**
+ * Reads the response body exactly once. A JSON decode failure is returned
+ * rather than thrown so the caller can decide whether an HTTP error takes
+ * precedence. Transport and abort failures while reading are thrown.
+ */
+export async function decodeResponseBody(
   response: Response,
   requestUrl: string,
   responseType?: RequestResponseType,
-): Promise<TResponse> {
+): Promise<DecodedResponseBody> {
   if (responseType === "none") {
-    return undefined as TResponse;
+    return { ok: true, body: undefined };
   }
 
   if (responseType === "stream") {
-    return response.body as TResponse;
+    return { ok: true, body: response.body };
   }
 
   if (responseType === "arrayBuffer") {
-    return (await response.arrayBuffer()) as TResponse;
+    return { ok: true, body: await response.arrayBuffer() };
   }
 
   if (responseType === "blob") {
-    return (await response.blob()) as TResponse;
+    return { ok: true, body: await response.blob() };
   }
 
   if (responseType === "text") {
-    return (await response.text()) as TResponse;
+    return { ok: true, body: await response.text() };
   }
 
   const contentType = response.headers.get("content-type") ?? "";
@@ -32,42 +41,42 @@ export async function parseResponseBody<TResponse>(
     responseType === undefined &&
     contentType.includes("application/octet-stream")
   ) {
-    return (await response.arrayBuffer()) as TResponse;
+    return { ok: true, body: await response.arrayBuffer() };
   }
 
   const text = await response.text();
 
   if (!text) {
-    return undefined as TResponse;
+    return { ok: true, body: undefined };
   }
 
   if (responseType === "json" || isJsonContentType(contentType)) {
     try {
-      return JSON.parse(text) as TResponse;
+      return { ok: true, body: JSON.parse(text) as unknown };
     } catch (error) {
-      throw new InvalidJsonResponseError({
-        status: response.status,
-        statusText: response.statusText,
-        headers: Object.fromEntries(response.headers.entries()),
-        body: text,
-        url: response.url || requestUrl,
-        cause: error,
-      });
+      return {
+        ok: false,
+        text,
+        error: new InvalidJsonResponseError({
+          status: response.status,
+          statusText: response.statusText,
+          headers: Object.fromEntries(response.headers.entries()),
+          body: text,
+          url: response.url || requestUrl,
+          cause: error,
+        }),
+      };
     }
   }
 
-  return text as TResponse;
+  return { ok: true, body: text };
 }
 
 export async function applyResponseParser<TResponse>(
   body: unknown,
   response: Response,
-  parser?: ResponseParserHook<TResponse>,
+  parser: ResponseParserHook<TResponse>,
 ): Promise<TResponse> {
-  if (parser === undefined) {
-    return body as TResponse;
-  }
-
   return typeof parser === "function"
     ? parser(body, response)
     : parser.parse(body);

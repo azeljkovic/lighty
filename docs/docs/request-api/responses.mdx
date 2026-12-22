@@ -52,7 +52,9 @@ returns a number. Use `responseParser` to validate or transform the parsed value
 `responseParser` runs after lighty's normal response parsing. It accepts either a
 function or a schema-like object with a `parse(value)` method, so schemas from
 libraries such as Zod and Valibot can be passed directly. Its return value becomes
-`result.data`; a thrown error rejects the request.
+`result.data`; a thrown error rejects the request with a
+[`ResponseParserError`](./errors-and-logging#response-parser-errors) whose
+`cause` is the original error.
 
 ```ts
 const User = {
@@ -91,6 +93,40 @@ const result = await client.getRequest("/users/1", {
 
 Set `responseParser` in `createClient` to use the same parser for every request;
 a request-level parser overrides the client default.
+
+### Parsing only successful responses
+
+By default the parser runs on every returned result, including 404 and 500
+responses. A schema for the success shape then rejects a valid error document.
+Set `responseParserScope: "success"` to parse 2xx results only:
+
+```ts
+const result = await client.getRequest("/users/42", {
+  responseParser: UserSchema,
+  responseParserScope: "success",
+  throwOnHttpError: false,
+});
+
+if (result.ok) {
+  bodyHasProperty(result, "id"); // data is a validated User
+} else {
+  lightyAssert.responseIsNotFound(result);
+  lightyAssert.bodyContains(result, { code: "not_found" }); // data is unknown
+}
+```
+
+With `"success"`, TypeScript discriminates the result on `ok`: `data` has the
+parser's type only after `result.ok` is checked. Keep `"all"` (the default)
+when one parser handles both success and error envelopes. The option can be set
+on a client and overridden per request.
+
+With `throwOnHttpError: true`, a non-2xx response throws `HttpRequestError`
+before the parser runs, whatever the scope.
+
+:::note Planned default change
+A future breaking release will make `"success"` the default. Set
+`responseParserScope: "all"` explicitly if your parser expects error bodies.
+:::
 
 ## Forced responseType
 

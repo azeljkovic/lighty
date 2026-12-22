@@ -176,6 +176,11 @@ export async function logRequestEnd(
  * Arbitrary error messages can embed URLs, credentials or response data, so
  * only messages that Lighty or the runtime are known to build safely are kept.
  */
+const STATUS_ERROR_SUMMARIES: Record<string, string> = {
+  InvalidJsonResponseError: "Failed to parse JSON response",
+  ResponseParserError: "Response parser rejected the response",
+};
+
 export function toLogError(error: unknown): RequestEndLogEntry["error"] {
   if (!(error instanceof Error)) {
     return { message: `Non-error value thrown (${describeType(error)})` };
@@ -184,16 +189,14 @@ export function toLogError(error: unknown): RequestEndLogEntry["error"] {
   const name = error.name;
   const status = (error as { status?: unknown }).status;
 
-  if (
-    (name === "HttpRequestError" || name === "InvalidJsonResponseError") &&
-    typeof status === "number"
-  ) {
+  if (typeof status === "number" && name === "HttpRequestError") {
+    return { name, message: `Request failed with status ${status}` };
+  }
+
+  if (typeof status === "number" && name in STATUS_ERROR_SUMMARIES) {
     return {
       name,
-      message:
-        name === "HttpRequestError"
-          ? `Request failed with status ${status}`
-          : `Failed to parse JSON response (status ${status})`,
+      message: `${STATUS_ERROR_SUMMARIES[name]} (status ${status})`,
     };
   }
 

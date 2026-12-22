@@ -1,83 +1,56 @@
 import { customRequest } from "./customRequest.js";
 import type {
+  BodyRequestFunction,
   BodylessMethodConfig,
+  BodylessRequestFunction,
   MethodConfig,
-  RequestResult,
 } from "./types.js";
 
-export function getRequest<TResponse = unknown>(
+export const getRequest = function getRequest(
   url: string,
-  config: BodylessMethodConfig<TResponse> = {},
-): Promise<RequestResult<TResponse>> {
-  return customRequest<TResponse>({
-    ...config,
-    method: "GET",
-    url,
-  });
-}
+  config: BodylessMethodConfig = {},
+) {
+  return customRequest({ ...config, method: "GET", url });
+} as BodylessRequestFunction;
 
-export function postRequest<TResponse = unknown, TBody = unknown>(
+export const postRequest = function postRequest(
   url: string,
-  config: MethodConfig<TBody, TResponse> = {},
-): Promise<RequestResult<TResponse>> {
-  return customRequest<TResponse, TBody>({
-    ...config,
-    method: "POST",
-    url,
-  });
-}
+  config: MethodConfig = {},
+) {
+  return customRequest({ ...config, method: "POST", url });
+} as BodyRequestFunction;
 
-export function putRequest<TResponse = unknown, TBody = unknown>(
+export const putRequest = function putRequest(
   url: string,
-  config: MethodConfig<TBody, TResponse> = {},
-): Promise<RequestResult<TResponse>> {
-  return customRequest<TResponse, TBody>({
-    ...config,
-    method: "PUT",
-    url,
-  });
-}
+  config: MethodConfig = {},
+) {
+  return customRequest({ ...config, method: "PUT", url });
+} as BodyRequestFunction;
 
-export function patchRequest<TResponse = unknown, TBody = unknown>(
+export const patchRequest = function patchRequest(
   url: string,
-  config: MethodConfig<TBody, TResponse> = {},
-): Promise<RequestResult<TResponse>> {
-  return customRequest<TResponse, TBody>({
-    ...config,
-    method: "PATCH",
-    url,
-  });
-}
+  config: MethodConfig = {},
+) {
+  return customRequest({ ...config, method: "PATCH", url });
+} as BodyRequestFunction;
 
-export function deleteRequest<TResponse = unknown>(
+export const deleteRequest = function deleteRequest(
   url: string,
-  config: BodylessMethodConfig<TResponse> = {},
-): Promise<RequestResult<TResponse>> {
-  return customRequest<TResponse>({
-    ...config,
-    method: "DELETE",
-    url,
-  });
-}
+  config: BodylessMethodConfig = {},
+) {
+  return customRequest({ ...config, method: "DELETE", url });
+} as BodylessRequestFunction;
 
-export function headRequest<TResponse = unknown>(
+export const headRequest = function headRequest(
   url: string,
-  config: BodylessMethodConfig<TResponse> = {},
-): Promise<RequestResult<TResponse>> {
-  return customRequest<TResponse>({
-    ...config,
-    method: "HEAD",
-    url,
-  });
-}
+  config: BodylessMethodConfig = {},
+) {
+  return customRequest({ ...config, method: "HEAD", url });
+} as BodylessRequestFunction;
 
-export function optionsRequest<TResponse = unknown>(
+export const optionsRequest = function optionsRequest(
   url: string,
-  config: BodylessMethodConfig<TResponse> = {},
-): Promise<RequestResult<TResponse>> {
-  return customRequest<TResponse>({
-    ...config,
-    method: "OPTIONS",
-    url,
-  });
-}
+  config: BodylessMethodConfig = {},
+) {
+  return customRequest({ ...config, method: "OPTIONS", url });
+} as BodylessRequestFunction;

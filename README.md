@@ -89,6 +89,7 @@ import {
   lightyAssert,
   HttpRequestError,
   InvalidJsonResponseError,
+  ResponseParserError,
 } from "@azeljkovic/lighty";
 ```
 
@@ -165,7 +166,7 @@ const customResult = await customRequest({
 ### Request Configuration
 
 ```ts
-interface RequestConfig<TBody = unknown> {
+interface RequestConfig<TBody = unknown, TResponse = unknown> {
   method: "GET" | "POST" | "PUT" | "PATCH" | "DELETE" | "OPTIONS" | "HEAD";
   url: string;
   headers?: HeadersInit;
@@ -183,6 +184,8 @@ interface RequestConfig<TBody = unknown> {
   timeoutMs?: number;
   throwOnHttpError?: boolean;
   responseType?: "json" | "text" | "arrayBuffer" | "blob" | "stream" | "none";
+  responseParser?: ResponseParserHook<TResponse>;
+  responseParserScope?: "success" | "all"; // default "all"
   redirect?: "error" | "follow" | "manual";
   logger?: "off" | "basic" | "verbose" | false | RequestLogger;
 }
@@ -273,7 +276,7 @@ lightyAssert.bodyContains(result, {
 });
 ```
 
-Set `throwOnHttpError: true` when non-2xx responses should throw `HttpRequestError` after the response body has been parsed:
+Set `throwOnHttpError: true` when non-2xx responses should throw `HttpRequestError`. The error body is decoded, but `responseParser` never runs on it:
 
 ```js
 import { HttpRequestError, patchRequest } from "@azeljkovic/lighty";
@@ -296,7 +299,27 @@ try {
 }
 ```
 
-Invalid JSON responses throw `InvalidJsonResponseError` with status, headers, raw body text, URL, and the original parsing error as `cause`.
+Invalid JSON responses throw `InvalidJsonResponseError` with status, headers, raw body text, URL, and the original parsing error as `cause`. With `throwOnHttpError: true`, a non-2xx response with malformed JSON throws `HttpRequestError` instead, with the raw text as `body` and the decode error as `cause`.
+
+A `responseParser` that throws or rejects makes the request reject with `ResponseParserError`. It keeps the parser's error as `cause` and names the method, sanitized URL and status.
+
+By default `responseParser` runs on every returned result, including non-2xx ones. Set `responseParserScope: "success"` to parse only 2xx results; TypeScript then discriminates the result on `ok`, and error bodies stay `unknown`:
+
+```ts
+const result = await client.getRequest("/users/42", {
+  responseParser: userSchema,
+  responseParserScope: "success",
+});
+
+if (result.ok) {
+  bodyHasProperty(result, "id");
+} else {
+  lightyAssert.responseIsNotFound(result);
+  lightyAssert.bodyContains(result, { code: "not_found" });
+}
+```
+
+A future breaking release will make `"success"` the default.
 
 ### Timeouts and Abort Signals
 
