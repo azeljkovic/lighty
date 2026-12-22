@@ -1,6 +1,6 @@
-import {promises as fs} from "node:fs";
+import { promises as fs } from "node:fs";
 import path from "node:path";
-import type {LoadContext, Plugin} from "@docusaurus/types";
+import type { LoadContext, Plugin } from "@docusaurus/types";
 
 export type SearchIndexItem = {
   description: string;
@@ -20,13 +20,13 @@ function parseFrontMatter(source: string): {
   frontMatter: FrontMatter;
 } {
   if (!source.startsWith("---\n")) {
-    return {body: source, frontMatter: {}};
+    return { body: source, frontMatter: {} };
   }
 
   const endIndex = source.indexOf("\n---", 4);
 
   if (endIndex === -1) {
-    return {body: source, frontMatter: {}};
+    return { body: source, frontMatter: {} };
   }
 
   const frontMatterText = source.slice(4, endIndex).trim();
@@ -62,7 +62,7 @@ function parseFrontMatter(source: string): {
       }),
   );
 
-  return {body, frontMatter};
+  return { body, frontMatter };
 }
 
 function toTitle(id: string): string {
@@ -96,7 +96,7 @@ function extractHeadings(source: string): string[] {
 }
 
 async function listDocFiles(directory: string): Promise<string[]> {
-  const entries = await fs.readdir(directory, {withFileTypes: true});
+  const entries = await fs.readdir(directory, { withFileTypes: true });
   const files = await Promise.all(
     entries.map(async (entry) => {
       const entryPath = path.join(directory, entry.name);
@@ -138,7 +138,7 @@ async function createSearchIndex(siteDir: string): Promise<SearchIndexItem[]> {
   const items = await Promise.all(
     files.map(async (filePath) => {
       const source = await fs.readFile(filePath, "utf8");
-      const {body, frontMatter} = parseFrontMatter(source);
+      const { body, frontMatter } = parseFrontMatter(source);
 
       if (frontMatter.draft === true || frontMatter.unlisted === true) {
         return undefined;
@@ -178,7 +178,7 @@ export default function localSearchPlugin({
       return createSearchIndex(siteDir);
     },
 
-    async contentLoaded({content, actions}) {
+    async contentLoaded({ content, actions }) {
       actions.setGlobalData(content as SearchIndexItem[]);
     },
   };

@@ -2,7 +2,11 @@
   padding: 5.5rem 0 4.5rem;
   color: #f8fbff;
   background:
-    radial-gradient(circle at 18% 10%, rgba(77, 166, 255, 0.24), transparent 30rem),
+    radial-gradient(
+      circle at 18% 10%,
+      rgba(77, 166, 255, 0.24),
+      transparent 30rem
+    ),
     linear-gradient(145deg, #08121f 0%, #102033 48%, #0c1a14 100%);
   overflow: hidden;
 }
@@ -211,7 +215,11 @@
   border: 1px solid rgba(255, 255, 255, 0.13);
   border-radius: 8px;
   background:
-    linear-gradient(180deg, rgba(255, 255, 255, 0.08), rgba(255, 255, 255, 0.03)),
+    linear-gradient(
+      180deg,
+      rgba(255, 255, 255, 0.08),
+      rgba(255, 255, 255, 0.03)
+    ),
     rgba(3, 8, 16, 0.72);
   box-shadow: 0 26px 70px rgba(0, 0, 0, 0.32);
   overflow: hidden;
@@ -368,7 +376,7 @@
   border-color: rgba(255, 255, 255, 0.22);
 }
 
-[data-theme='dark'] .featureCard {
+[data-theme="dark"] .featureCard {
   border-color: rgba(255, 255, 255, 0.1);
   background: #0f172a;
 }
@@ -399,7 +407,6 @@
   .featureGrid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
-
 }
 
 @media screen and (max-width: 640px) {

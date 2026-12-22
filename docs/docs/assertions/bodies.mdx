@@ -11,24 +11,25 @@ work with the parser selected by the request, so set `responseType` when the
 endpoint's `content-type` does not reflect its payload.
 
 ```ts
-const result = await client.getRequest<{id: string; profile: {active: boolean}}>(
-  "/users/ada",
-);
+const result = await client.getRequest<{
+  id: string;
+  profile: { active: boolean };
+}>("/users/ada");
 
 lightyAssert.bodyHasProperty(result, "id", "ada");
-lightyAssert.bodyContains(result.data, {profile: {active: true}});
+lightyAssert.bodyContains(result.data, { profile: { active: true } });
 ```
 
 ## JSON objects and paths
 
-| Helper | Behavior |
-| --- | --- |
-| `bodyEquals(body, expected)` | Performs a deep strict equality check. |
-| `bodyContains(body, partial)` | Matches the supplied object or array shape recursively. |
-| `bodyHasProperty(body, name, value?)` | Checks that an object owns a property; optionally checks its value. |
-| `bodyIncludesProperties(body, properties)` | Checks several own properties and their values. |
-| `bodyPathEquals(body, path, value)` | Checks a value at a nested property path. |
-| `bodyMatches(body, predicate, message?)` | Checks a custom body condition. |
+| Helper                                     | Behavior                                                            |
+| ------------------------------------------ | ------------------------------------------------------------------- |
+| `bodyEquals(body, expected)`               | Performs a deep strict equality check.                              |
+| `bodyContains(body, partial)`              | Matches the supplied object or array shape recursively.             |
+| `bodyHasProperty(body, name, value?)`      | Checks that an object owns a property; optionally checks its value. |
+| `bodyIncludesProperties(body, properties)` | Checks several own properties and their values.                     |
+| `bodyPathEquals(body, path, value)`        | Checks a value at a nested property path.                           |
+| `bodyMatches(body, predicate, message?)`   | Checks a custom body condition.                                     |
 
 `bodyContains` performs a deep partial match. For arrays, the expected values must
 appear at the corresponding starting indexes; it is not an unordered membership
@@ -50,21 +51,21 @@ lightyAssert.bodyTextMatches("ok", "ok");
 
 lightyAssert.bodyIsArray(result);
 lightyAssert.bodyArrayLengthIs(result, 3);
-lightyAssert.bodyArrayContains(result, {id: "ada"});
+lightyAssert.bodyArrayContains(result, { id: "ada" });
 lightyAssert.bodyArrayContainsItemMatching(result, (user) => user.active);
 lightyAssert.bodyArrayIsNotEmpty(result);
 ```
 
 The remaining helpers cover common collection and empty-payload checks:
 
-| Helper | Behavior |
-| --- | --- |
-| `bodyArrayIsEmpty(body)` | Checks that an array has no items. |
-| `bodyHasLength(body, length)` | Checks a string, array, or value with a numeric `length`. |
-| `bodyLengthIsGreaterThan(body, length)` | Checks that `length` is greater than the value. |
-| `bodyLengthIsAtLeast(body, length)` | Checks that `length` is at least the value. |
-| `bodyObjectIsEmpty(body)` | Checks that a non-array object has no own keys. |
-| `bodyIsNoContent(body)` | Checks for `null`, `undefined`, or an empty string. |
+| Helper                                  | Behavior                                                  |
+| --------------------------------------- | --------------------------------------------------------- |
+| `bodyArrayIsEmpty(body)`                | Checks that an array has no items.                        |
+| `bodyHasLength(body, length)`           | Checks a string, array, or value with a numeric `length`. |
+| `bodyLengthIsGreaterThan(body, length)` | Checks that `length` is greater than the value.           |
+| `bodyLengthIsAtLeast(body, length)`     | Checks that `length` is at least the value.               |
+| `bodyObjectIsEmpty(body)`               | Checks that a non-array object has no own keys.           |
+| `bodyIsNoContent(body)`                 | Checks for `null`, `undefined`, or an empty string.       |
 
 `bodyIsNoContent` only checks the payload. Pair it with `responseIsNoContent` when
 the endpoint must return HTTP 204.
