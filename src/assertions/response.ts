@@ -1,4 +1,10 @@
 import { check, type AssertionScope, type StackStartFn } from "./format.js";
+import {
+  describeExpectedRedirect,
+  expectRedirectDestination,
+  resolveRedirectMatch,
+  type RedirectMatchOptions,
+} from "./redirects.js";
 import { getResponse, type ResponseAssertionTarget } from "./targets.js";
 
 export function responseIsOk(response: ResponseAssertionTarget) {
@@ -26,66 +32,85 @@ export function responseIsRedirect(response: ResponseAssertionTarget) {
   );
 }
 
+/**
+ * Checks that fetch followed a redirect and that the final response URL
+ * matches `url`. Only the path is compared unless `options.match` says
+ * otherwise, so by default a redirect to another origin or query passes.
+ *
+ * With `match: "url"`, a relative `url` is resolved against the original
+ * request URL. The final URL never has a fragment, because fetch removes it.
+ */
 export function responseWasRedirectedTo(
   response: ResponseAssertionTarget,
   url: string | URL,
+  options?: RedirectMatchOptions,
 ) {
+  const match = resolveRedirectMatch(options);
   const scope = scopeFor(
     "responseWasRedirectedTo",
     responseWasRedirectedTo,
     response,
   );
   const actual = getResponse(response);
-  const expectedPathname = expectedRedirectPathname(url);
 
   check(actual.redirected === true, scope, (format) => ({
-    message: `Response was not redirected to ${format.value(expectedPathname)}`,
+    message: `Response was not redirected to ${describeExpectedRedirect(url, match, format)}`,
     actual: actual.redirected,
     expected: true,
     operator: "strictEqual",
   }));
 
   check(actual.url, scope, (format) => ({
-    message: `Response redirect target URL was empty; expected ${format.value(expectedPathname)}`,
+    message: `Response redirect target URL was empty; expected ${describeExpectedRedirect(url, match, format)}`,
   }));
 
-  const actualPathname = new URL(actual.url, "http://lighty.local").pathname;
-
-  check(actualPathname === expectedPathname, scope, (format) => ({
-    message: `Response redirect target ${format.value(format.url(actual.url))} does not match the expected path ${format.value(expectedPathname)}`,
-    actual: format.url(actualPathname),
-    expected: format.url(expectedPathname),
-    operator: "strictEqual",
-  }));
+  expectRedirectDestination(
+    scope,
+    {
+      value: actual.url,
+      label: "Response redirect target",
+      response: actual,
+    },
+    url,
+    match,
+  );
 }
 
+/**
+ * Checks for a 3xx status and a `Location` header that matches `url`. Only the
+ * path is compared unless `options.match` says otherwise, so by default a
+ * redirect to another origin or query passes.
+ *
+ * With `match: "url"`, a relative `Location` is resolved against the response
+ * URL and a relative `url` against the original request URL.
+ */
 export function responseRedirectsTo(
   response: ResponseAssertionTarget,
   url: string | URL,
+  options?: RedirectMatchOptions,
 ) {
+  const match = resolveRedirectMatch(options);
   const scope = scopeFor("responseRedirectsTo", responseRedirectsTo, response);
 
   expectStatusInRange(scope, 300, 399);
 
   const actual = getResponse(response);
   const location = actual.headers.get("location");
-  const expectedPathname = expectedRedirectPathname(url);
 
   check(location, scope, (format) => ({
-    message: `Response redirect location header was empty; expected ${format.value(expectedPathname)}`,
+    message: `Response redirect location header was empty; expected ${describeExpectedRedirect(url, match, format)}`,
   }));
 
-  // The fake base URL, "http://lighty.local", is only there so relative
-  // locations like "/get" can be parsed by URL. It does not affect absolute
-  // redirect URLs.
-  const locationPathname = new URL(location, "http://lighty.local").pathname;
-
-  check(locationPathname === expectedPathname, scope, (format) => ({
-    message: `Response redirect location ${format.value(format.url(location))} does not match the expected path ${format.value(expectedPathname)}`,
-    actual: format.url(locationPathname),
-    expected: format.url(expectedPathname),
-    operator: "strictEqual",
-  }));
+  expectRedirectDestination(
+    scope,
+    {
+      value: location,
+      label: "Response redirect location",
+      response: actual,
+    },
+    url,
+    match,
+  );
 }
 
 export function responseIsClientError(response: ResponseAssertionTarget) {
@@ -280,8 +305,4 @@ function formatResponseStatus(response: Response): string {
   return response.statusText
     ? `${response.status} ${response.statusText}`
     : String(response.status);
-}
-
-function expectedRedirectPathname(url: string | URL): string {
-  return new URL(String(url), "http://lighty.local").pathname;
 }

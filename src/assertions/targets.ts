@@ -59,6 +59,11 @@ export function describeTarget(target: unknown): TargetDescription {
   return {};
 }
 
+/** The sanitized request URL recorded on a request result, if any. */
+export function getRequestUrl(target: unknown): string | undefined {
+  return isRequestResult(target) ? readRequestMetadata(target)?.url : undefined;
+}
+
 function optionalUrl(url: string | undefined): { url?: string } {
   return url ? { url } : {};
 }

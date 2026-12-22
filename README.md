@@ -350,6 +350,32 @@ const result = await client.getRequest("/redirect-to", {
 lightyAssert.responseRedirectsTo(result, "/get");
 ```
 
+`responseRedirectsTo` checks the `Location` header of a manual response, and `responseWasRedirectedTo` checks the final URL after fetch followed a redirect. Both compare **only the path** by default, so a redirect to the wrong host or with the wrong query passes. Pass `match` to check more:
+
+| `match`            | Compares                                  |
+| ------------------ | ----------------------------------------- |
+| `"path"` (default) | Path only.                                |
+| `"pathAndQuery"`   | Path and exact query. Ignores the origin. |
+| `"url"`            | Origin, path, exact query and fragment.   |
+
+```js
+// Require a specific destination, including its origin and query.
+lightyAssert.responseRedirectsTo(
+  result,
+  "https://app.example.test/login?from=home",
+  { match: "url" },
+);
+
+// A relative URL is resolved against the original request URL, so this also
+// fails when the redirect leaves the origin that was requested.
+lightyAssert.responseRedirectsTo(result, "/login?from=home", { match: "url" });
+
+// State that a variable query string is ignored on purpose.
+lightyAssert.responseRedirectsTo(result, "/login", { match: "path" });
+```
+
+An exact query includes parameter order and repeated keys. Fetch removes the fragment from the final URL of a followed redirect, so check fragments with `redirect: "manual"`.
+
 ## Assertions
 
 All assertion helpers use Node's `node:assert` module and throw `AssertionError` with detailed failure messages.
@@ -395,6 +421,9 @@ lightyAssert.responseIsNoContent(result);
 lightyAssert.responseIsRedirect(result);
 lightyAssert.responseRedirectsTo(result, "/login");
 lightyAssert.responseWasRedirectedTo(result, "/dashboard");
+lightyAssert.responseWasRedirectedTo(result, "/dashboard?tab=1", {
+  match: "url",
+});
 lightyAssert.responseIsClientError(result);
 lightyAssert.responseIsBadRequest(result);
 lightyAssert.responseIsUnauthorized(result);
