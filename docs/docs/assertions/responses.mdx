@@ -74,5 +74,74 @@ const result = await client.getRequest("/account");
 lightyAssert.responseWasRedirectedTo(result, "/login");
 ```
 
-Both redirect helpers compare the URL pathname. Query strings and origins are not
-part of the comparison.
+### Match the origin and query
+
+By default both redirect helpers compare **only the path**. A redirect to another
+host, or with a different query string, passes. Set `match` to compare more:
+
+| `match`            | Compares                                | Ignores                     |
+| ------------------ | --------------------------------------- | --------------------------- |
+| `"path"` (default) | Path.                                   | Origin, query and fragment. |
+| `"pathAndQuery"`   | Path and exact query.                   | Origin and fragment.        |
+| `"url"`            | Origin, path, exact query and fragment. | URL credentials.            |
+
+```ts
+// Require a specific destination, including its origin and query.
+lightyAssert.responseRedirectsTo(
+  result,
+  "https://app.example.test/login?from=home",
+  { match: "url" },
+);
+
+// Ignore a variable query string on purpose.
+lightyAssert.responseRedirectsTo(result, "/login", { match: "path" });
+```
+
+URLs are normalized before they are compared, so host case, default ports and `..`
+segments don't matter. The query must match exactly, including parameter order and
+repeated keys.
+
+A failure names the parts that differ. Sensitive query values print as
+`[REDACTED]` and fragment values are not printed:
+
+```text
+GET https://app.example.test/account → 302 · responseRedirectsTo
+Response redirect location 'https://evil.example.test/login' does not match the expected URL 'https://app.example.test/login'; differs in origin
+```
+
+### Relative URLs
+
+With `"pathAndQuery"` and `"url"`, a relative `Location` is resolved against the
+response URL, as a browser would. A relative expectation is resolved against the
+original request URL, never the redirect destination. This makes `match: "url"`
+with a relative URL a check that the redirect stays on the requested origin:
+
+```ts
+const result = await client.getRequest("/account");
+
+lightyAssert.responseWasRedirectedTo(result, "/login", { match: "url" });
+```
+
+A native `Response` that followed a redirect doesn't record the original request
+URL. The assertion then fails and asks for an absolute URL. Pass the complete
+`RequestResult` or an absolute expectation instead.
+
+The default `"path"` mode doesn't resolve against a request. It treats every
+relative URL as rooted at `/`, so `Location: next` is compared as `/next`.
+
+### Fragments
+
+`match: "url"` compares the fragment of a `Location` header. Fetch removes
+fragments from the final URL of a followed redirect, so an expectation with a
+fragment always fails in `responseWasRedirectedTo`. Use `redirect: "manual"` with
+`responseRedirectsTo` to check one.
+
+### Types
+
+```ts
+type RedirectMatch = "path" | "pathAndQuery" | "url";
+
+interface RedirectMatchOptions {
+  match?: RedirectMatch;
+}
+```
