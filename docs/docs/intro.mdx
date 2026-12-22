@@ -43,6 +43,7 @@ import {
   postRequest,
   HttpRequestError,
   InvalidJsonResponseError,
+  ResponseParserError,
   lightyRequest,
   lightyAssert,
 } from "@azeljkovic/lighty";
@@ -66,6 +67,7 @@ Every request follows the same lifecycle:
 3. Merge default headers with user headers.
 4. JSON-stringify `body` when a body is provided.
 5. Attach `signal`, `timeoutMs`, and `redirect` options to `fetch`.
-6. Parse the response body into `data`.
-7. Throw `HttpRequestError` for non-OK responses unless disabled.
-8. Return `RequestResult<TResponse>` with both normalized fields and the raw `Response`.
+6. Decode the response body once.
+7. With `throwOnHttpError: true`, throw `HttpRequestError` for non-2xx responses.
+8. Run `responseParser`, if any, as selected by `responseParserScope`.
+9. Return `RequestResult<TResponse>` with both normalized fields and the raw `Response`.

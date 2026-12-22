@@ -16,6 +16,7 @@ describe("namespace export", () => {
       "patchRequest",
       "postRequest",
       "putRequest",
+      "ResponseParserError",
       "customRequest",
     ];
 

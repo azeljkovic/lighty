@@ -1,3 +1,4 @@
+import type { HttpMethod } from "../types.js";
 import { customRequest } from "./customRequest.js";
 import { mergeHeaders, resolveClientUrl } from "./internals.js";
 import type {
@@ -6,89 +7,52 @@ import type {
   ClientConfig,
   MethodConfig,
   RequestConfig,
-  ResponseParserHook,
+  RequestResult,
 } from "./types.js";
 
+/**
+ * Creates a client with shared defaults. Request settings override client
+ * settings. With `responseParserScope: "success"`, results from the client are
+ * discriminated on `ok` unless a request selects `"all"`.
+ */
 export function createClient<TDefaultResponse = unknown>(
-  config: ClientConfig<TDefaultResponse> = {},
-): Client<TDefaultResponse> {
-  const clientRequest = <TResponse = TDefaultResponse, TBody = unknown>(
-    requestConfig: RequestConfig<TBody, TResponse>,
-  ) =>
-    customRequest<TResponse, TBody>(mergeClientConfig(config, requestConfig));
+  config: ClientConfig<TDefaultResponse> & { responseParserScope: "success" },
+): Client<TDefaultResponse, "success">;
+export function createClient<TDefaultResponse = unknown>(
+  config?: ClientConfig<TDefaultResponse>,
+): Client<TDefaultResponse>;
+export function createClient(
+  config: ClientConfig = {},
+): Client | Client<unknown, "success"> {
+  const clientRequest = (
+    requestConfig: RequestConfig,
+  ): Promise<RequestResult> =>
+    customRequest(mergeClientConfig(config, requestConfig));
+  const bodyless =
+    (method: HttpMethod) =>
+    (url: string, requestConfig: BodylessMethodConfig = {}) =>
+      clientRequest({ ...requestConfig, method, url });
+  const withBody =
+    (method: HttpMethod) =>
+    (url: string, requestConfig: MethodConfig = {}) =>
+      clientRequest({ ...requestConfig, method, url });
 
   return {
     customRequest: clientRequest,
-    getRequest: <TResponse = TDefaultResponse>(
-      url: string,
-      requestConfig: BodylessMethodConfig<TResponse> = {},
-    ) =>
-      clientRequest<TResponse>({
-        ...requestConfig,
-        method: "GET",
-        url,
-      }),
-    postRequest: <TResponse = TDefaultResponse, TBody = unknown>(
-      url: string,
-      requestConfig: MethodConfig<TBody, TResponse> = {},
-    ) =>
-      clientRequest<TResponse, TBody>({
-        ...requestConfig,
-        method: "POST",
-        url,
-      }),
-    putRequest: <TResponse = TDefaultResponse, TBody = unknown>(
-      url: string,
-      requestConfig: MethodConfig<TBody, TResponse> = {},
-    ) =>
-      clientRequest<TResponse, TBody>({
-        ...requestConfig,
-        method: "PUT",
-        url,
-      }),
-    patchRequest: <TResponse = TDefaultResponse, TBody = unknown>(
-      url: string,
-      requestConfig: MethodConfig<TBody, TResponse> = {},
-    ) =>
-      clientRequest<TResponse, TBody>({
-        ...requestConfig,
-        method: "PATCH",
-        url,
-      }),
-    deleteRequest: <TResponse = TDefaultResponse>(
-      url: string,
-      requestConfig: BodylessMethodConfig<TResponse> = {},
-    ) =>
-      clientRequest<TResponse>({
-        ...requestConfig,
-        method: "DELETE",
-        url,
-      }),
-    headRequest: <TResponse = TDefaultResponse>(
-      url: string,
-      requestConfig: BodylessMethodConfig<TResponse> = {},
-    ) =>
-      clientRequest<TResponse>({
-        ...requestConfig,
-        method: "HEAD",
-        url,
-      }),
-    optionsRequest: <TResponse = TDefaultResponse>(
-      url: string,
-      requestConfig: BodylessMethodConfig<TResponse> = {},
-    ) =>
-      clientRequest<TResponse>({
-        ...requestConfig,
-        method: "OPTIONS",
-        url,
-      }),
-  };
+    getRequest: bodyless("GET"),
+    postRequest: withBody("POST"),
+    putRequest: withBody("PUT"),
+    patchRequest: withBody("PATCH"),
+    deleteRequest: bodyless("DELETE"),
+    headRequest: bodyless("HEAD"),
+    optionsRequest: bodyless("OPTIONS"),
+  } as Client;
 }
 
-function mergeClientConfig<TBody, TResponse>(
+function mergeClientConfig(
   clientConfig: ClientConfig,
-  requestConfig: RequestConfig<TBody, TResponse>,
-): RequestConfig<TBody, TResponse> {
+  requestConfig: RequestConfig,
+): RequestConfig {
   return {
     ...requestConfig,
     url: resolveClientUrl(requestConfig.url, clientConfig.baseUrl),
@@ -97,11 +61,9 @@ function mergeClientConfig<TBody, TResponse>(
     throwOnHttpError:
       requestConfig.throwOnHttpError ?? clientConfig.throwOnHttpError,
     responseType: requestConfig.responseType ?? clientConfig.responseType,
-    responseParser:
-      requestConfig.responseParser ??
-      (clientConfig.responseParser as
-        | ResponseParserHook<TResponse>
-        | undefined),
+    responseParser: requestConfig.responseParser ?? clientConfig.responseParser,
+    responseParserScope:
+      requestConfig.responseParserScope ?? clientConfig.responseParserScope,
     redirect: requestConfig.redirect ?? clientConfig.redirect,
     logger: requestConfig.logger ?? clientConfig.logger,
   };

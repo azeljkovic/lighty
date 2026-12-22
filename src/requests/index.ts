@@ -1,5 +1,9 @@
 export { createClient } from "./client.js";
-export { HttpRequestError, InvalidJsonResponseError } from "./errors.js";
+export {
+  HttpRequestError,
+  InvalidJsonResponseError,
+  ResponseParserError,
+} from "./errors.js";
 export { customRequest } from "./customRequest.js";
 export {
   deleteRequest,
@@ -12,9 +16,13 @@ export {
 } from "./shortcuts.js";
 
 export type {
+  BodyRequestFunction,
   BodylessMethodConfig,
+  BodylessRequestFunction,
   Client,
   ClientConfig,
+  CustomRequestFunction,
+  FailureRequestResult,
   MethodConfig,
   RequestConfig,
   RequestParamValue,
@@ -23,11 +31,16 @@ export type {
   RequestRedirectMode,
   RequestResponseType,
   RequestResult,
+  RequestResultForScope,
   ResponseParser,
   ResponseParserHook,
+  ResponseParserScope,
   ResponseSchema,
+  SuccessRequestResult,
+  SuccessScopedRequestResult,
 } from "./types.js";
 export type {
   HttpRequestErrorOptions,
   InvalidJsonResponseErrorOptions,
+  ResponseParserErrorOptions,
 } from "./errors.js";

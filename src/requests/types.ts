@@ -39,6 +39,18 @@ export type ResponseParserHook<TResponse> =
   | ResponseSchema<TResponse>;
 
 /**
+ * Which returned results `responseParser` runs on.
+ *
+ * - `"all"` (default): every returned result, including non-2xx responses.
+ * - `"success"`: 2xx results only. Non-2xx results keep the decoded body as
+ *   `unknown`, and the result type is discriminated on `ok`.
+ *
+ * With `throwOnHttpError: true`, a non-2xx response throws `HttpRequestError`
+ * before the parser runs, whatever the scope.
+ */
+export type ResponseParserScope = "success" | "all";
+
+/**
  * The request that produced a result. `url` is sanitized with the logger's
  * redaction rules: credentials and fragments are removed and sensitive query
  * parameters are replaced with `[REDACTED]`.
@@ -58,6 +70,30 @@ export interface RequestResult<TResponse = unknown> {
   request?: RequestMetadata;
 }
 
+/** A 2xx result whose body passed `responseParser`. */
+export interface SuccessRequestResult<
+  TResponse = unknown,
+> extends RequestResult<TResponse> {
+  ok: true;
+}
+
+/** A non-2xx result whose body was not parsed. Narrow `data` before use. */
+export interface FailureRequestResult extends RequestResult<unknown> {
+  ok: false;
+}
+
+/** The result of a request with `responseParserScope: "success"`. */
+export type SuccessScopedRequestResult<TResponse = unknown> =
+  | SuccessRequestResult<TResponse>
+  | FailureRequestResult;
+
+export type RequestResultForScope<
+  TResponse,
+  TScope extends ResponseParserScope,
+> = TScope extends "success"
+  ? SuccessScopedRequestResult<TResponse>
+  : RequestResult<TResponse>;
+
 export interface RequestConfig<TBody = unknown, TResponse = unknown> {
   method: HttpMethod;
   url: string;
@@ -69,6 +105,7 @@ export interface RequestConfig<TBody = unknown, TResponse = unknown> {
   throwOnHttpError?: boolean;
   responseType?: RequestResponseType;
   responseParser?: ResponseParserHook<TResponse>;
+  responseParserScope?: ResponseParserScope;
   redirect?: RequestRedirectMode;
   logger?: RequestLoggerConfig;
 }
@@ -82,6 +119,7 @@ export interface MethodConfig<TBody = unknown, TResponse = unknown> {
   throwOnHttpError?: boolean;
   responseType?: RequestResponseType;
   responseParser?: ResponseParserHook<TResponse>;
+  responseParserScope?: ResponseParserScope;
   redirect?: RequestRedirectMode;
   logger?: RequestLoggerConfig;
 }
@@ -98,40 +136,82 @@ export interface ClientConfig<TResponse = unknown> {
   throwOnHttpError?: boolean;
   responseType?: RequestResponseType;
   responseParser?: ResponseParserHook<TResponse>;
+  responseParserScope?: ResponseParserScope;
   redirect?: RequestRedirectMode;
   logger?: RequestLoggerConfig;
 }
 
-export interface Client<TDefaultResponse = unknown> {
-  customRequest<TResponse = TDefaultResponse, TBody = unknown>(
+export interface CustomRequestFunction<
+  TDefaultResponse = unknown,
+  TScope extends ResponseParserScope = "all",
+> {
+  <TResponse = TDefaultResponse, TBody = unknown>(
+    config: RequestConfig<TBody, TResponse> & {
+      responseParserScope: "success";
+    },
+  ): Promise<SuccessScopedRequestResult<TResponse>>;
+  <TResponse = TDefaultResponse, TBody = unknown>(
+    config: RequestConfig<TBody, TResponse> & { responseParserScope: "all" },
+  ): Promise<RequestResult<TResponse>>;
+  <TResponse = TDefaultResponse, TBody = unknown>(
     config: RequestConfig<TBody, TResponse>,
+  ): Promise<RequestResultForScope<TResponse, TScope>>;
+}
+
+export interface BodylessRequestFunction<
+  TDefaultResponse = unknown,
+  TScope extends ResponseParserScope = "all",
+> {
+  <TResponse = TDefaultResponse>(
+    url: string,
+    config: BodylessMethodConfig<TResponse> & {
+      responseParserScope: "success";
+    },
+  ): Promise<SuccessScopedRequestResult<TResponse>>;
+  <TResponse = TDefaultResponse>(
+    url: string,
+    config: BodylessMethodConfig<TResponse> & { responseParserScope: "all" },
   ): Promise<RequestResult<TResponse>>;
-  getRequest<TResponse = TDefaultResponse>(
+  <TResponse = TDefaultResponse>(
     url: string,
     config?: BodylessMethodConfig<TResponse>,
+  ): Promise<RequestResultForScope<TResponse, TScope>>;
+}
+
+export interface BodyRequestFunction<
+  TDefaultResponse = unknown,
+  TScope extends ResponseParserScope = "all",
+> {
+  <TResponse = TDefaultResponse, TBody = unknown>(
+    url: string,
+    config: MethodConfig<TBody, TResponse> & {
+      responseParserScope: "success";
+    },
+  ): Promise<SuccessScopedRequestResult<TResponse>>;
+  <TResponse = TDefaultResponse, TBody = unknown>(
+    url: string,
+    config: MethodConfig<TBody, TResponse> & { responseParserScope: "all" },
   ): Promise<RequestResult<TResponse>>;
-  postRequest<TResponse = TDefaultResponse, TBody = unknown>(
+  <TResponse = TDefaultResponse, TBody = unknown>(
     url: string,
     config?: MethodConfig<TBody, TResponse>,
-  ): Promise<RequestResult<TResponse>>;
-  putRequest<TResponse = TDefaultResponse, TBody = unknown>(
-    url: string,
-    config?: MethodConfig<TBody, TResponse>,
-  ): Promise<RequestResult<TResponse>>;
-  patchRequest<TResponse = TDefaultResponse, TBody = unknown>(
-    url: string,
-    config?: MethodConfig<TBody, TResponse>,
-  ): Promise<RequestResult<TResponse>>;
-  deleteRequest<TResponse = TDefaultResponse>(
-    url: string,
-    config?: BodylessMethodConfig<TResponse>,
-  ): Promise<RequestResult<TResponse>>;
-  headRequest<TResponse = TDefaultResponse>(
-    url: string,
-    config?: BodylessMethodConfig<TResponse>,
-  ): Promise<RequestResult<TResponse>>;
-  optionsRequest<TResponse = TDefaultResponse>(
-    url: string,
-    config?: BodylessMethodConfig<TResponse>,
-  ): Promise<RequestResult<TResponse>>;
+  ): Promise<RequestResultForScope<TResponse, TScope>>;
+}
+
+/**
+ * A client's request methods. `TScope` is the client's default
+ * `responseParserScope`; a request's own `responseParserScope` overrides it.
+ */
+export interface Client<
+  TDefaultResponse = unknown,
+  TScope extends ResponseParserScope = "all",
+> {
+  customRequest: CustomRequestFunction<TDefaultResponse, TScope>;
+  getRequest: BodylessRequestFunction<TDefaultResponse, TScope>;
+  postRequest: BodyRequestFunction<TDefaultResponse, TScope>;
+  putRequest: BodyRequestFunction<TDefaultResponse, TScope>;
+  patchRequest: BodyRequestFunction<TDefaultResponse, TScope>;
+  deleteRequest: BodylessRequestFunction<TDefaultResponse, TScope>;
+  headRequest: BodylessRequestFunction<TDefaultResponse, TScope>;
+  optionsRequest: BodylessRequestFunction<TDefaultResponse, TScope>;
 }

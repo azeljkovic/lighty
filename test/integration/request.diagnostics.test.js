@@ -9,6 +9,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import {
   HttpRequestError,
   InvalidJsonResponseError,
+  ResponseParserError,
   customRequest,
   lightyAssert,
 } from "../../dist/index.js";
@@ -272,7 +273,12 @@ test("header failure", async () => {
             },
             logger,
           }),
-          /invalid body/,
+          (error) => {
+            assert.ok(error instanceof ResponseParserError);
+            assert.match(error.cause.message, /invalid body/);
+            assert.ok(!error.message.includes("query-token-value"));
+            return true;
+          },
         );
 
         assert.deepEqual(
@@ -287,8 +293,8 @@ test("header failure", async () => {
               message: "Request failed with status 404",
             },
             {
-              name: "Error",
-              message: "Error thrown; message omitted from logs",
+              name: "ResponseParserError",
+              message: "Response parser rejected the response (status 200)",
             },
           ],
         );

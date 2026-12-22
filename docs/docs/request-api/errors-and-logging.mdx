@@ -25,7 +25,7 @@ if (result.status === 404) {
 
 ## Throwing non-OK responses
 
-Set `throwOnHttpError: true` to throw `HttpRequestError` after the response body has been parsed:
+Set `throwOnHttpError: true` to throw `HttpRequestError` for non-2xx responses, including manual 3xx responses:
 
 ```ts
 import { HttpRequestError, patchRequest } from "@azeljkovic/lighty";
@@ -48,10 +48,14 @@ try {
 }
 ```
 
-The error body uses the same parser selected by `responseType` or automatic parsing.
+The error body is decoded with the parser selected by `responseType` or
+automatic parsing. `responseParser` never runs on it, so a schema for the
+success shape cannot hide the HTTP failure. Parse `error.body` yourself when you
+need a typed error envelope. If the error body is malformed JSON, `body` is the
+raw text and `cause` is the `InvalidJsonResponseError`.
 
-`HttpRequestError<TBody>` exposes `status`, `statusText`, `headers`, `body`, and
-`url`. The exported `HttpRequestErrorOptions<TBody>` describes those constructor
+`HttpRequestError<TBody>` exposes `status`, `statusText`, `headers`, `body`,
+`url` and, for undecodable bodies, `cause`. The exported `HttpRequestErrorOptions<TBody>` describes those constructor
 options when you need to type an error wrapper or helper.
 
 This setting can be defined on `ClientConfig` and overridden per request. Set it
@@ -78,6 +82,47 @@ The error includes:
 
 `InvalidJsonResponseErrorOptions` is also exported for code that needs to type
 the constructor options. It includes the same fields as the error plus `cause`.
+
+With `throwOnHttpError: true`, a non-2xx response with malformed JSON throws
+`HttpRequestError` instead, with this error as its `cause`.
+
+## Response parser errors
+
+When `responseParser` throws or rejects, the request rejects with
+`ResponseParserError`. The parser's original error is kept as `cause`, so a
+schema library's issues are still available:
+
+```ts
+import { ResponseParserError } from "@azeljkovic/lighty";
+
+try {
+  await client.getRequest("/users/1", { responseParser: UserSchema });
+} catch (error) {
+  if (error instanceof ResponseParserError) {
+    console.log(error.request); // { method: "GET", url: "https://…/users/1" }
+    console.log(error.status);
+    console.log(error.body); // the decoded body the parser rejected
+    console.log(error.cause); // the schema's own error
+  }
+}
+```
+
+The message names only the method, sanitized URL and status, for example
+`Response parser rejected GET https://api.example.test/users/1 (status 200)`.
+The URL is redacted with the request logger's rules, like `result.request.url`.
+
+## Precedence
+
+The body is read once. When several things go wrong, the first matching row
+wins:
+
+| Response                 | `throwOnHttpError` | Outcome                                                                          |
+| ------------------------ | ------------------ | -------------------------------------------------------------------------------- |
+| Non-2xx                  | `true`             | `HttpRequestError` with the decoded body (or raw text and a `cause`). No parser. |
+| Malformed JSON           | Any                | `InvalidJsonResponseError` with status and raw text. No parser.                  |
+| Parser throws            | Any                | `ResponseParserError` with the parser's error as `cause`.                        |
+| Non-2xx, scope `success` | `false`            | Returned result with the decoded body as `unknown`. No parser.                   |
+| Otherwise                | Any                | Returned result with the parser's output as `data`.                              |
 
 ## Redirects
 
@@ -215,8 +260,8 @@ for the request's result, even when the logger level is `"off"`.
 
 `requestEnd` entries never copy an error's message, because messages can embed
 URLs, credentials or response data. `HttpRequestError` and
-`InvalidJsonResponseError` are summarized by status, timeouts and aborts by
-name, and network failures as `fetch failed` with the system error code when
-there is one. Any other error, such as one thrown by a `responseParser`, is
-logged as `<name> thrown; message omitted from logs`. The original error is still
-thrown to the caller unchanged.
+`InvalidJsonResponseError` and `ResponseParserError` are summarized by status,
+timeouts and aborts by name, and network failures as `fetch failed` with the
+system error code when there is one. Any other error is logged as
+`<name> thrown; message omitted from logs`. The original error is still thrown
+to the caller unchanged.

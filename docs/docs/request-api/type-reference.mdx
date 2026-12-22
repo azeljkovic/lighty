@@ -133,6 +133,32 @@ An optional `responseParser` applies this hook after the built-in parser. A
 schema-like object is supported so `responseParser: UserSchema` works with schema
 libraries that expose `parse`.
 
+## ResponseParserScope
+
+```ts
+type ResponseParserScope = "success" | "all";
+
+interface SuccessRequestResult<
+  TResponse = unknown,
+> extends RequestResult<TResponse> {
+  ok: true;
+}
+
+interface FailureRequestResult extends RequestResult<unknown> {
+  ok: false;
+}
+
+type SuccessScopedRequestResult<TResponse = unknown> =
+  | SuccessRequestResult<TResponse>
+  | FailureRequestResult;
+```
+
+`responseParserScope` decides which returned results `responseParser` runs on.
+`"all"` (the default) parses every returned result. `"success"` parses only 2xx
+results, and requests that select it return `SuccessScopedRequestResult`, so
+`data` is `unknown` until `ok` is checked. A client created with
+`responseParserScope: "success"` has the type `Client<TResponse, "success">`.
+
 ## RequestConfig
 
 ```ts
@@ -147,6 +173,7 @@ interface RequestConfig<TBody = unknown, TResponse = unknown> {
   throwOnHttpError?: boolean;
   responseType?: RequestResponseType;
   responseParser?: ResponseParserHook<TResponse>;
+  responseParserScope?: ResponseParserScope;
   redirect?: RequestRedirectMode;
   logger?: RequestLoggerConfig;
 }
@@ -154,20 +181,21 @@ interface RequestConfig<TBody = unknown, TResponse = unknown> {
 
 The complete request config accepted by `customRequest`.
 
-| Property           | Required | Description                                                                                                                                                      |
-| ------------------ | -------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `method`           | Yes      | HTTP method. `HttpMethod` restricts it to the methods supported by lighty.                                                                                       |
-| `url`              | Yes      | Absolute request URL for direct requests. With a client, relative URLs can be resolved through `baseUrl`.                                                        |
-| `headers`          | No       | Any `HeadersInit` accepted by `fetch`: plain object, tuple array, or `Headers`.                                                                                  |
-| `params`           | No       | Query parameters appended to `url`.                                                                                                                              |
-| `body`             | No       | JSON-serialized unless it is a native `fetch` body (`string`, `FormData`, `Blob`, binary data, `URLSearchParams`, or `ReadableStream`), which is passed through. |
-| `signal`           | No       | Abort signal passed to `fetch`.                                                                                                                                  |
-| `timeoutMs`        | No       | Timeout in milliseconds.                                                                                                                                         |
-| `throwOnHttpError` | No       | Defaults to returning non-OK responses. Set `true` to throw.                                                                                                     |
-| `responseType`     | No       | Explicit response parser.                                                                                                                                        |
-| `responseParser`   | No       | Runtime response validation or transformation hook.                                                                                                              |
-| `redirect`         | No       | Fetch redirect behavior.                                                                                                                                         |
-| `logger`           | No       | Logger level, disabled flag, or custom logger.                                                                                                                   |
+| Property              | Required | Description                                                                                                                                                      |
+| --------------------- | -------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `method`              | Yes      | HTTP method. `HttpMethod` restricts it to the methods supported by lighty.                                                                                       |
+| `url`                 | Yes      | Absolute request URL for direct requests. With a client, relative URLs can be resolved through `baseUrl`.                                                        |
+| `headers`             | No       | Any `HeadersInit` accepted by `fetch`: plain object, tuple array, or `Headers`.                                                                                  |
+| `params`              | No       | Query parameters appended to `url`.                                                                                                                              |
+| `body`                | No       | JSON-serialized unless it is a native `fetch` body (`string`, `FormData`, `Blob`, binary data, `URLSearchParams`, or `ReadableStream`), which is passed through. |
+| `signal`              | No       | Abort signal passed to `fetch`.                                                                                                                                  |
+| `timeoutMs`           | No       | Timeout in milliseconds.                                                                                                                                         |
+| `throwOnHttpError`    | No       | Defaults to returning non-OK responses. Set `true` to throw.                                                                                                     |
+| `responseType`        | No       | Explicit response parser.                                                                                                                                        |
+| `responseParser`      | No       | Runtime response validation or transformation hook.                                                                                                              |
+| `responseParserScope` | No       | `"all"` (default) or `"success"`. See [ResponseParserScope](#responseparserscope).                                                                               |
+| `redirect`            | No       | Fetch redirect behavior.                                                                                                                                         |
+| `logger`              | No       | Logger level, disabled flag, or custom logger.                                                                                                                   |
 
 ## MethodConfig
 
@@ -181,6 +209,7 @@ interface MethodConfig<TBody = unknown, TResponse = unknown> {
   throwOnHttpError?: boolean;
   responseType?: RequestResponseType;
   responseParser?: ResponseParserHook<TResponse>;
+  responseParserScope?: ResponseParserScope;
   redirect?: RequestRedirectMode;
   logger?: RequestLoggerConfig;
 }
@@ -227,6 +256,7 @@ interface ClientConfig<TResponse = unknown> {
   throwOnHttpError?: boolean;
   responseType?: RequestResponseType;
   responseParser?: ResponseParserHook<TResponse>;
+  responseParserScope?: ResponseParserScope;
   redirect?: RequestRedirectMode;
   logger?: RequestLoggerConfig;
 }
@@ -324,6 +354,7 @@ interface HttpRequestErrorOptions<TBody = unknown> {
   headers: Record<string, string>;
   body: TBody;
   url: string;
+  cause?: unknown; // set when the error body could not be decoded
 }
 
 interface InvalidJsonResponseErrorOptions {
@@ -333,6 +364,15 @@ interface InvalidJsonResponseErrorOptions {
   body: string;
   url: string;
   cause: unknown;
+}
+
+interface ResponseParserErrorOptions {
+  status: number;
+  statusText: string;
+  headers: Record<string, string>;
+  body: unknown; // the decoded body the parser rejected
+  request: RequestMetadata; // URL sanitized like result.request
+  cause: unknown; // the error thrown by the parser
 }
 ```
 
