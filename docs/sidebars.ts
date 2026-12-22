@@ -1,4 +1,4 @@
-import type {SidebarsConfig} from '@docusaurus/plugin-content-docs';
+import type { SidebarsConfig } from "@docusaurus/plugin-content-docs";
 
 // This runs in Node.js - Don't use client-side code here (browser APIs, JSX...)
 
@@ -14,28 +14,28 @@ import type {SidebarsConfig} from '@docusaurus/plugin-content-docs';
  */
 const sidebars: SidebarsConfig = {
   lightySidebar: [
-    'intro',
-    'getting-started',
+    "intro",
+    "getting-started",
     {
-      type: 'category',
-      label: 'Request API',
+      type: "category",
+      label: "Request API",
       items: [
-        'request-api/configuration',
-        'request-api/client',
-        'request-api/params-and-body',
-        'request-api/responses',
-        'request-api/errors-and-logging',
-        'request-api/type-reference',
+        "request-api/configuration",
+        "request-api/client",
+        "request-api/params-and-body",
+        "request-api/responses",
+        "request-api/errors-and-logging",
+        "request-api/type-reference",
       ],
     },
     {
-      type: 'category',
-      label: 'Assertions',
+      type: "category",
+      label: "Assertions",
       items: [
-        'assertions/overview',
-        'assertions/responses',
-        'assertions/headers',
-        'assertions/bodies',
+        "assertions/overview",
+        "assertions/responses",
+        "assertions/headers",
+        "assertions/bodies",
       ],
     },
   ],

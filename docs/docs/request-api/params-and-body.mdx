@@ -39,14 +39,14 @@ await client.getRequest("/search", {
 
 Serialization behavior:
 
-| Value | Behavior |
-| --- | --- |
-| `string` | Converted with `String(value)` and set once. |
-| `number` | Converted with `String(value)` and set once. |
-| `boolean` | Converted to `"true"` or `"false"` and set once. |
-| `Array<string \| number \| boolean>` | Appended as repeated query parameters. |
-| `null` | Skipped. |
-| `undefined` | Skipped. |
+| Value                                | Behavior                                         |
+| ------------------------------------ | ------------------------------------------------ |
+| `string`                             | Converted with `String(value)` and set once.     |
+| `number`                             | Converted with `String(value)` and set once.     |
+| `boolean`                            | Converted to `"true"` or `"false"` and set once. |
+| `Array<string \| number \| boolean>` | Appended as repeated query parameters.           |
+| `null`                               | Skipped.                                         |
+| `undefined`                          | Skipped.                                         |
 
 For the example above, the resulting URL contains:
 
@@ -111,7 +111,11 @@ await client.postRequest("/notes", {
 });
 
 const form = new FormData();
-form.append("avatar", new Blob([imageBytes], { type: "image/png" }), "avatar.png");
+form.append(
+  "avatar",
+  new Blob([imageBytes], { type: "image/png" }),
+  "avatar.png",
+);
 await client.postRequest("/avatars", { body: form });
 
 await client.putRequest("/archive", {

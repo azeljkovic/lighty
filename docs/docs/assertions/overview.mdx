@@ -13,7 +13,7 @@ fails the current test with a message that names the request and what differed.
 Import assertions individually or use the `lightyAssert` namespace:
 
 ```ts
-import {lightyAssert, statusCodeIs} from "@azeljkovic/lighty";
+import { lightyAssert, statusCodeIs } from "@azeljkovic/lighty";
 ```
 
 ## Accepted values
@@ -64,7 +64,7 @@ apply to its results and parsed body, even with `level: "off"`:
 
 ```ts
 const result = await client.getRequest("/people/1", {
-  logger: {level: "off", redactKeys: ["ssn"]},
+  logger: { level: "off", redactKeys: ["ssn"] },
 });
 ```
 
@@ -81,8 +81,8 @@ innocuous key or inside a text body is printed as received.
 ## A complete test
 
 ```ts
-import {describe, it} from "node:test";
-import {createClient, lightyAssert} from "@azeljkovic/lighty";
+import { describe, it } from "node:test";
+import { createClient, lightyAssert } from "@azeljkovic/lighty";
 
 const client = createClient({
   baseUrl: "https://api.example.test",

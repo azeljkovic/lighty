@@ -69,7 +69,10 @@ describe("outgoing requests", () => {
 
         switch (req.url) {
           case "/text":
-            assert.equal(req.headers["content-type"], "text/plain;charset=UTF-8");
+            assert.equal(
+              req.headers["content-type"],
+              "text/plain;charset=UTF-8",
+            );
             assert.equal(body, "raw text");
             break;
           case "/form":

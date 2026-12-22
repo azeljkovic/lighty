@@ -1,7 +1,7 @@
-import React, {useEffect, useMemo, useRef, useState} from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import Link from "@docusaurus/Link";
-import {usePluginData} from "@docusaurus/useGlobalData";
-import type {SearchIndexItem} from "../../../plugins/localSearch";
+import { usePluginData } from "@docusaurus/useGlobalData";
+import type { SearchIndexItem } from "../../../plugins/localSearch";
 
 type SearchResult = SearchIndexItem & {
   score: number;
@@ -37,7 +37,11 @@ function createSnippet(item: SearchIndexItem, query: string): string {
   return `${prefix}${source.slice(start, end).trim()}${suffix}`;
 }
 
-function scoreItem(item: SearchIndexItem, terms: string[], query: string): number {
+function scoreItem(
+  item: SearchIndexItem,
+  terms: string[],
+  query: string,
+): number {
   const title = normalize(item.title);
   const description = normalize(item.description);
   const headings = normalize(item.headings.join(" "));
@@ -193,7 +197,8 @@ export default function SearchBar(): React.ReactNode {
         <div
           className="local-search__results"
           id="local-search-results"
-          role="listbox">
+          role="listbox"
+        >
           {results.length > 0 ? (
             results.map((result, index) => (
               <Link
@@ -203,7 +208,8 @@ export default function SearchBar(): React.ReactNode {
                 onClick={closeSearch}
                 onMouseEnter={() => setActiveIndex(index)}
                 role="option"
-                to={result.permalink}>
+                to={result.permalink}
+              >
                 <span className="local-search__result-title">
                   {result.title}
                 </span>
