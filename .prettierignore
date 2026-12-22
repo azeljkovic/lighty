@@ -1,0 +1,11 @@
+# Lockfiles
+pnpm-lock.yaml
+
+# Generated output (Prettier only reads the root .gitignore)
+.docusaurus/
+.pnpm-store/
+build/
+dist/
+
+# Local settings
+.claude/settings.local.json

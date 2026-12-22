@@ -615,6 +615,7 @@ Format and lint:
 
 ```sh
 pnpm run format
+pnpm run format:check
 pnpm run lint
 ```
 

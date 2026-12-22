@@ -48,6 +48,7 @@
     "build": "pnpm run clean && tsc",
     "prepack": "pnpm run build",
     "format": "pnpm exec prettier . --write",
+    "format:check": "prettier . --check",
     "lint": "eslint .",
     "lint:fix": "eslint . --fix",
     "test": "pnpm run build && node --test test/unit/*.test.js test/integration/*.test.js",
