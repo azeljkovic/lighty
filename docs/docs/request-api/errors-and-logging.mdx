@@ -116,13 +116,18 @@ The URL is redacted with the request logger's rules, like `result.request.url`.
 The body is read once. When several things go wrong, the first matching row
 wins:
 
-| Response                 | `throwOnHttpError` | Outcome                                                                          |
-| ------------------------ | ------------------ | -------------------------------------------------------------------------------- |
-| Non-2xx                  | `true`             | `HttpRequestError` with the decoded body (or raw text and a `cause`). No parser. |
-| Malformed JSON           | Any                | `InvalidJsonResponseError` with status and raw text. No parser.                  |
-| Parser throws            | Any                | `ResponseParserError` with the parser's error as `cause`.                        |
-| Non-2xx, scope `success` | `false`            | Returned result with the decoded body as `unknown`. No parser.                   |
-| Otherwise                | Any                | Returned result with the parser's output as `data`.                              |
+| Response                    | `throwOnHttpError` | Outcome                                                                          |
+| --------------------------- | ------------------ | -------------------------------------------------------------------------------- |
+| Non-2xx                     | `true`             | `HttpRequestError` with the decoded body (or raw text and a `cause`). No parser. |
+| Malformed JSON              | Any                | `InvalidJsonResponseError` with status and raw text. No parser.                  |
+| Parser throws               | Any                | `ResponseParserError` with the parser's error as `cause`.                        |
+| `afterResponse` hook throws | Any                | The hook's own error.                                                            |
+| Non-2xx, scope `success`    | `false`            | Returned result with the decoded body as `unknown`. No parser.                   |
+| Otherwise                   | Any                | Returned result with the parser's output as `data`.                              |
+
+If an [`afterResponse` hook](./hooks.mdx#when-a-hook-fails) fails together with an
+HTTP or parser error, the HTTP or parser error is thrown and the hook's error is
+kept as its `afterResponseError`.
 
 ## Redirects
 
@@ -193,7 +198,8 @@ await client.postRequest("/users", {
 });
 ```
 
-Logger hooks can be synchronous or asynchronous.
+Logger hooks can be synchronous or asynchronous. To change requests or fail them on
+purpose, use [request and response hooks](./hooks.mdx) instead.
 
 ## Logger hook entries
 
@@ -221,7 +227,8 @@ level is `"verbose"`; `requestStart` and `requestEnd` run unless the level is
 `"off"`.
 
 The `durationMs` of a `requestEnd` entry is end to end: it includes the other
-logger hooks and `responseParser`. The [`durationMs` of a result](./responses#duration)
+logger hooks, `afterResponse` hooks and `responseParser`, but not `beforeRequest`
+hooks, which run before `requestStart`. The [`durationMs` of a result](./responses#duration)
 covers only fetch and the body read.
 
 ## Redaction

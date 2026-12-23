@@ -28,6 +28,8 @@ interface RequestConfig<TBody = unknown, TResponse = unknown> {
   responseParser?: ResponseParserHook<TResponse>;
   responseParserScope?: ResponseParserScope;
   redirect?: RequestRedirectMode;
+  beforeRequest?: readonly BeforeRequestHook[];
+  afterResponse?: readonly AfterResponseHook[];
   logger?: RequestLoggerConfig;
 }
 ```
@@ -68,6 +70,8 @@ interface MethodConfig<TBody = unknown, TResponse = unknown> {
   responseParser?: ResponseParserHook<TResponse>;
   responseParserScope?: ResponseParserScope;
   redirect?: RequestRedirectMode;
+  beforeRequest?: readonly BeforeRequestHook[];
+  afterResponse?: readonly AfterResponseHook[];
   logger?: RequestLoggerConfig;
 }
 ```
@@ -116,6 +120,8 @@ await client.getRequest("/users", {
 | `responseParser`      | `ResponseParserHook<TResponse>` | All configs                                | Validates or transforms the parsed response body.                                                                             |
 | `responseParserScope` | `"success" \| "all"`            | All configs                                | Which returned results `responseParser` runs on. Defaults to `"all"`; `"success"` skips non-2xx results.                      |
 | `redirect`            | `RequestRedirectMode`           | All configs                                | Passed through to `fetch` as `redirect`.                                                                                      |
+| `beforeRequest`       | `readonly BeforeRequestHook[]`  | All configs                                | Runs before the request is sent and can change its headers. See [Hooks](./hooks.mdx).                                         |
+| `afterResponse`       | `readonly AfterResponseHook[]`  | All configs                                | Runs with a read-only snapshot of each decoded response. See [Hooks](./hooks.mdx).                                            |
 | `logger`              | `RequestLoggerConfig`           | All configs                                | Controls built-in or custom request logging.                                                                                  |
 
 ## Default request headers
@@ -155,5 +161,7 @@ await postRequest("https://api.example.test/events", {
 If `timeoutMs` is provided, `lighty` creates a timeout signal with `AbortSignal.timeout(timeoutMs)`.
 
 If both `signal` and `timeoutMs` are provided, `lighty` combines them with `AbortSignal.any`. The request aborts when either the caller's signal or the timeout signal aborts.
+
+The timeout starts before `beforeRequest` hooks run and covers them, the `requestStart` logger hook, fetch and the body read.
 
 A timeout cancels the request, so there is no result to assert on. To let a slow request finish and then check how long it took, use [`responseTimeIsBelow`](../assertions/responses#response-time).

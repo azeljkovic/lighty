@@ -135,7 +135,7 @@ Client methods:
 - `client.headRequest(url, config?)`
 - `client.optionsRequest(url, config?)`
 
-Per-request options override client defaults. Headers are merged case-insensitively, and request-level headers win over client-level headers.
+Per-request options override client defaults. Headers are merged case-insensitively, and request-level headers win over client-level headers. [Hooks](#request-and-response-hooks) add up: client hooks run first, followed by request hooks.
 
 ### Direct Request Helpers
 
@@ -206,6 +206,8 @@ interface RequestConfig<TBody = unknown, TResponse = unknown> {
   responseParser?: ResponseParserHook<TResponse>;
   responseParserScope?: "success" | "all"; // default "all"
   redirect?: "error" | "follow" | "manual";
+  beforeRequest?: readonly BeforeRequestHook[];
+  afterResponse?: readonly AfterResponseHook[];
   logger?: "off" | "basic" | "verbose" | false | RequestLogger;
 }
 ```
@@ -340,6 +342,35 @@ if (result.ok) {
 
 A future breaking release will make `"success"` the default.
 
+### Request and Response Hooks
+
+`beforeRequest` hooks can change the outgoing headers, for example to add a fresh token. `afterResponse` hooks receive a read-only snapshot of each decoded response:
+
+```js
+const apiOrigin = "https://api.example.test";
+
+const client = createClient({
+  baseUrl: apiOrigin,
+  beforeRequest: [
+    async ({ url, headers, signal }) => {
+      if (url.origin === apiOrigin) {
+        headers.set("authorization", `Bearer ${await getToken({ signal })}`);
+      }
+    },
+  ],
+  afterResponse: [
+    ({ request, status, durationMs }) => {
+      console.log(request.method, request.url, status, durationMs);
+    },
+  ],
+});
+```
+
+Hooks can be asynchronous and run one at a time, client hooks first. Check `url.origin` before adding credentials, because a client also accepts absolute URLs.
+
+- If a `beforeRequest` hook fails, the request isn't sent and rejects with the hook's error. `timeoutMs` and `signal` cover these hooks.
+- `afterResponse` hooks run for every status, before `throwOnHttpError` and `responseParser` take effect. A failure rejects an otherwise successful request. If the request also fails with `HttpRequestError` or `ResponseParserError`, that error is thrown and the hook's error is kept as `afterResponseError`.
+
 ### Timeouts and Abort Signals
 
 Use `timeoutMs` for request timeouts:
@@ -464,7 +495,7 @@ lightyAssert.statusCodeIs5xx(result);
 lightyAssert.responseTimeIsBelow(result, 500);
 ```
 
-`responseTimeIsBelow` checks that `result.durationMs` is strictly less than a limit in milliseconds. The duration runs from calling fetch until the body has been read, including followed redirects. With `responseType: "stream"` or `"none"` it ends when the response is available. It excludes request setup, logging and `responseParser`. This assertion needs the complete result, because a native `Response` has no duration.
+`responseTimeIsBelow` checks that `result.durationMs` is strictly less than a limit in milliseconds. The duration runs from calling fetch until the body has been read, including followed redirects. With `responseType: "stream"` or `"none"` it ends when the response is available. It excludes request setup, hooks, logging and `responseParser`. This assertion needs the complete result, because a native `Response` has no duration.
 
 ### Header Assertions
 

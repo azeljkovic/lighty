@@ -20,11 +20,13 @@ interface ClientConfig {
   responseParser?: ResponseParserHook<unknown>;
   responseParserScope?: ResponseParserScope;
   redirect?: RequestRedirectMode;
+  beforeRequest?: readonly BeforeRequestHook[];
+  afterResponse?: readonly AfterResponseHook[];
   logger?: RequestLoggerConfig;
 }
 ```
 
-Client options are defaults. Per-request options override them.
+Client options are defaults. Per-request options override them, except that [headers are merged](#header-merging) and [hooks](./hooks.mdx) add up: client hooks run first, followed by the request's own hooks.
 
 ```ts
 import { createClient } from "@azeljkovic/lighty";

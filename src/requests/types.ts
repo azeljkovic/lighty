@@ -60,6 +60,49 @@ export interface RequestMetadata {
   url: string;
 }
 
+/** The request a `beforeRequest` hook runs for. Only `headers` can be changed. */
+export interface BeforeRequestContext {
+  readonly method: HttpMethod;
+  /**
+   * The resolved URL, including `params`. It is not redacted. Check its origin
+   * before adding credentials, because a client also accepts absolute URLs.
+   */
+  readonly url: URL;
+  /** The outgoing headers. Change them in place. */
+  readonly headers: Headers;
+  /** Aborts with the caller's `signal` or `timeoutMs`, if either is set. */
+  readonly signal: AbortSignal | undefined;
+}
+
+/**
+ * Runs before a request is sent. If it throws or rejects, the request is not
+ * sent and rejects with the same error.
+ */
+export type BeforeRequestHook = (
+  context: BeforeRequestContext,
+) => void | Promise<void>;
+
+/** A read-only snapshot of a response. The body is not exposed. */
+export interface AfterResponseContext {
+  /** The request, with its URL sanitized by the logger's redaction rules. */
+  readonly request: Readonly<RequestMetadata>;
+  readonly status: number;
+  readonly ok: boolean;
+  /** The response headers. They are not redacted. */
+  readonly headers: Readonly<Record<string, string>>;
+  /** The same measurement as `RequestResult.durationMs`. */
+  readonly durationMs: number;
+}
+
+/**
+ * Runs after a response body was decoded, whatever the status, and before HTTP
+ * errors are thrown and `responseParser` runs. If it throws or rejects, an
+ * otherwise successful request rejects with the same error.
+ */
+export type AfterResponseHook = (
+  context: AfterResponseContext,
+) => void | Promise<void>;
+
 export interface RequestResult<TResponse = unknown> {
   status: number;
   ok: boolean;
@@ -71,8 +114,8 @@ export interface RequestResult<TResponse = unknown> {
   /**
    * Milliseconds from calling fetch until lighty had read the body, including
    * followed redirects. With `responseType` `"stream"` or `"none"` it ends when
-   * the response is available. Request setup, logging and `responseParser` are
-   * not included.
+   * the response is available. Request setup, hooks, logging and
+   * `responseParser` are not included.
    *
    * Set on results returned by Lighty requests; optional for hand-built results.
    */
@@ -116,6 +159,10 @@ export interface RequestConfig<TBody = unknown, TResponse = unknown> {
   responseParser?: ResponseParserHook<TResponse>;
   responseParserScope?: ResponseParserScope;
   redirect?: RequestRedirectMode;
+  /** Run in order before the request is sent, after any client hooks. */
+  beforeRequest?: readonly BeforeRequestHook[];
+  /** Run in order once the response is decoded, after any client hooks. */
+  afterResponse?: readonly AfterResponseHook[];
   logger?: RequestLoggerConfig;
 }
 
@@ -130,6 +177,10 @@ export interface MethodConfig<TBody = unknown, TResponse = unknown> {
   responseParser?: ResponseParserHook<TResponse>;
   responseParserScope?: ResponseParserScope;
   redirect?: RequestRedirectMode;
+  /** Run in order before the request is sent, after any client hooks. */
+  beforeRequest?: readonly BeforeRequestHook[];
+  /** Run in order once the response is decoded, after any client hooks. */
+  afterResponse?: readonly AfterResponseHook[];
   logger?: RequestLoggerConfig;
 }
 
@@ -147,6 +198,10 @@ export interface ClientConfig<TResponse = unknown> {
   responseParser?: ResponseParserHook<TResponse>;
   responseParserScope?: ResponseParserScope;
   redirect?: RequestRedirectMode;
+  /** Run in order before every request. A request's own hooks run after them. */
+  beforeRequest?: readonly BeforeRequestHook[];
+  /** Run in order after every decoded response. A request's own hooks run after them. */
+  afterResponse?: readonly AfterResponseHook[];
   logger?: RequestLoggerConfig;
 }
 

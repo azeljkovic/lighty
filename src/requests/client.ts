@@ -1,5 +1,6 @@
 import type { HttpMethod } from "../types.js";
 import { customRequest } from "./customRequest.js";
+import { mergeHooks } from "./hooks.js";
 import { mergeHeaders, resolveClientUrl } from "./internals.js";
 import type {
   BodylessMethodConfig,
@@ -12,7 +13,8 @@ import type {
 
 /**
  * Creates a client with shared defaults. Request settings override client
- * settings. With `responseParserScope: "success"`, results from the client are
+ * settings, except that headers are merged and client hooks run before request
+ * hooks. With `responseParserScope: "success"`, results from the client are
  * discriminated on `ok` unless a request selects `"all"`.
  */
 export function createClient<TDefaultResponse = unknown>(
@@ -24,7 +26,8 @@ export function createClient<TDefaultResponse = unknown>(
 export function createClient(
   config: ClientConfig = {},
 ): Client | Client<unknown, "success"> {
-  const clientRequest = (
+  // Async so that an invalid config rejects, as it does for direct requests.
+  const clientRequest = async (
     requestConfig: RequestConfig,
   ): Promise<RequestResult> =>
     customRequest(mergeClientConfig(config, requestConfig));
@@ -65,6 +68,16 @@ function mergeClientConfig(
     responseParserScope:
       requestConfig.responseParserScope ?? clientConfig.responseParserScope,
     redirect: requestConfig.redirect ?? clientConfig.redirect,
+    beforeRequest: mergeHooks(
+      "beforeRequest",
+      clientConfig.beforeRequest,
+      requestConfig.beforeRequest,
+    ),
+    afterResponse: mergeHooks(
+      "afterResponse",
+      clientConfig.afterResponse,
+      requestConfig.afterResponse,
+    ),
     logger: requestConfig.logger ?? clientConfig.logger,
   };
 }

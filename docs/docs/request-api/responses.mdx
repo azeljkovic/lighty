@@ -194,7 +194,7 @@ decoded the body, so it includes any redirects that fetch followed. With
 `responseType: "stream"` or `"none"` lighty doesn't read the body, and the duration
 ends when the response is available.
 
-Request setup, logger hooks and `responseParser` are not included. Every returned
+Request setup, [hooks](./hooks.mdx), logger hooks and `responseParser` are not included. Every returned
 result has a duration, whatever its status. Errors don't.
 
 ```ts
@@ -206,11 +206,11 @@ lightyAssert.responseTimeIsBelow(result, 500);
 
 Two other timings cover different spans:
 
-| Timing                        | Covers                                                                                                  |
-| ----------------------------- | ------------------------------------------------------------------------------------------------------- |
-| `result.durationMs`           | Fetch, followed redirects and the body read.                                                            |
-| `requestEnd` log `durationMs` | The same, plus the `requestStart` and `response` logger hooks and `responseParser`. Whole milliseconds. |
-| `timeoutMs`                   | A deadline that cancels the request. It doesn't measure anything.                                       |
+| Timing                        | Covers                                                                                                                         |
+| ----------------------------- | ------------------------------------------------------------------------------------------------------------------------------ |
+| `result.durationMs`           | Fetch, followed redirects and the body read.                                                                                   |
+| `requestEnd` log `durationMs` | The same, plus the `requestStart` and `response` logger hooks, `afterResponse` hooks and `responseParser`. Whole milliseconds. |
+| `timeoutMs`                   | A deadline that cancels the request. It doesn't measure anything.                                                              |
 
 ## Raw Response access
 
