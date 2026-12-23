@@ -71,7 +71,8 @@ Controls how `lighty` reads the response body.
 type RequestRedirectMode = "error" | "follow" | "manual";
 ```
 
-Passed to the underlying `fetch` call as the `redirect` option.
+Passed to the underlying `fetch` call as the `redirect` option. A client with a
+[`cookieJar`](#cookiejar) defaults to `"manual"` and rejects `"follow"`.
 
 ## RequestResult
 
@@ -191,6 +192,18 @@ type AfterResponseHook = (
 See [Request and response hooks](./hooks.mdx) for their order and failure
 handling.
 
+## CookieJar
+
+```ts
+interface CookieJar {
+  getCookieString(url: string): string | Promise<string>;
+  setCookie(cookie: string, url: string): unknown; // promises are awaited
+}
+```
+
+Accepted by `createClient` as `cookieJar`. A `CookieJar` from `tough-cookie`
+matches this type. See [Cookies and sessions](./cookies.mdx).
+
 ## RequestConfig
 
 ```ts
@@ -298,13 +311,15 @@ interface ClientConfig<TResponse = unknown> {
   redirect?: RequestRedirectMode;
   beforeRequest?: readonly BeforeRequestHook[];
   afterResponse?: readonly AfterResponseHook[];
+  cookieJar?: CookieJar;
   logger?: RequestLoggerConfig;
 }
 ```
 
 Defaults shared by a client returned from `createClient`.
 
-`baseUrl` exists only on `ClientConfig`; individual requests use `url`.
+`baseUrl` and `cookieJar` exist only on `ClientConfig`. Individual requests use
+`url`, and can set a `Cookie` header instead of using the jar.
 
 ## Client
 
@@ -407,7 +422,7 @@ interface HttpRequestErrorOptions<TBody = unknown> {
   body: TBody;
   url: string;
   cause?: unknown; // set when the error body could not be decoded
-  afterResponseError?: unknown; // set when an afterResponse hook also failed
+  afterResponseError?: unknown; // set when an afterResponse hook or cookie jar also failed
 }
 
 interface InvalidJsonResponseErrorOptions {
@@ -426,7 +441,7 @@ interface ResponseParserErrorOptions {
   body: unknown; // the decoded body the parser rejected
   request: RequestMetadata; // URL sanitized like result.request
   cause: unknown; // the error thrown by the parser
-  afterResponseError?: unknown; // set when an afterResponse hook also failed
+  afterResponseError?: unknown; // set when an afterResponse hook or cookie jar also failed
 }
 ```
 

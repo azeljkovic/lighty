@@ -131,6 +131,34 @@ export function headerContentTypeIs(
   );
 }
 
+/**
+ * Checks that this response sets a cookie named `cookieName`, compared
+ * case-sensitively. It reads the response's `Set-Cookie` headers, not a cookie
+ * jar, so a header that expires the cookie also counts. The failure message
+ * lists cookie names but never their values.
+ */
+export function cookieExists(
+  response: ResponseAssertionTarget,
+  cookieName: string,
+) {
+  const scope = scopeFor("cookieExists", cookieExists, response);
+  const names = getResponse(response)
+    .headers.getSetCookie()
+    .map(parseCookieName);
+
+  check(names.includes(cookieName), scope, (format) => ({
+    message: `Expected the response to set a cookie named ${format.value(cookieName)}; it set ${names.map((name) => (name === undefined ? "a cookie without a name" : format.value(name))).join(", ") || "no cookies"}`,
+  }));
+}
+
+/** Without an equals sign the text is a value, which must not be printed. */
+function parseCookieName(setCookie: string): string | undefined {
+  const [pair] = setCookie.split(";", 1);
+  const separator = pair.indexOf("=");
+
+  return separator > 0 ? pair.slice(0, separator).trim() : undefined;
+}
+
 function scopeFor(
   assertion: string,
   stackStartFn: StackStartFn,

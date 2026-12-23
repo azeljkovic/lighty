@@ -37,6 +37,37 @@ export function createRequestSignal(
   return AbortSignal.any([signal, timeoutSignal]);
 }
 
+/**
+ * Settles with `run`, or rejects as soon as the signal aborts. Work that is
+ * still pending then is abandoned, not stopped.
+ */
+export async function runUnlessAborted<TValue>(
+  run: () => Promise<TValue>,
+  signal: AbortSignal | undefined,
+): Promise<TValue> {
+  if (!signal) {
+    return run();
+  }
+
+  signal.throwIfAborted();
+
+  let onAbort = () => {};
+  const aborted = new Promise<never>((_resolve, reject) => {
+    onAbort = () => reject(signal.reason);
+  });
+  signal.addEventListener("abort", onAbort, { once: true });
+
+  let value: TValue;
+  try {
+    value = await Promise.race([run(), aborted]);
+  } finally {
+    signal.removeEventListener("abort", onAbort);
+  }
+
+  signal.throwIfAborted();
+  return value;
+}
+
 export function resolveClientUrl(url: string, baseUrl: string | undefined) {
   if (!baseUrl || isAbsoluteUrl(url)) {
     return url;

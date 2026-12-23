@@ -119,9 +119,10 @@ await client.getRequest("/users", {
 | `responseType`        | `RequestResponseType`           | All configs                                | Forces body parsing instead of relying on `content-type`.                                                                     |
 | `responseParser`      | `ResponseParserHook<TResponse>` | All configs                                | Validates or transforms the parsed response body.                                                                             |
 | `responseParserScope` | `"success" \| "all"`            | All configs                                | Which returned results `responseParser` runs on. Defaults to `"all"`; `"success"` skips non-2xx results.                      |
-| `redirect`            | `RequestRedirectMode`           | All configs                                | Passed through to `fetch` as `redirect`.                                                                                      |
+| `redirect`            | `RequestRedirectMode`           | All configs                                | Passed through to `fetch` as `redirect`. Clients with a [`cookieJar`](./cookies.mdx) default to `"manual"`.                   |
 | `beforeRequest`       | `readonly BeforeRequestHook[]`  | All configs                                | Runs before the request is sent and can change its headers. See [Hooks](./hooks.mdx).                                         |
 | `afterResponse`       | `readonly AfterResponseHook[]`  | All configs                                | Runs with a read-only snapshot of each decoded response. See [Hooks](./hooks.mdx).                                            |
+| `cookieJar`           | `CookieJar`                     | `ClientConfig`                             | Stores cookies between requests. See [Cookies](./cookies.mdx).                                                                |
 | `logger`              | `RequestLoggerConfig`           | All configs                                | Controls built-in or custom request logging.                                                                                  |
 
 ## Default request headers

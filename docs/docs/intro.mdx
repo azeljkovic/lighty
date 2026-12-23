@@ -33,6 +33,7 @@ Raw `fetch` is intentionally low-level. `lighty` keeps the same platform primiti
 - Client-level defaults for base URL, headers, timeout, redirects, error behavior, response type, and logging.
 - Local servers started and stopped around a test with [`withServer`](./request-api/local-servers.mdx).
 - [Hooks](./request-api/hooks.mdx) that add headers such as fresh tokens before a request and inspect each response.
+- [Cookie sessions](./request-api/cookies.mdx) through a cookie jar that you supply.
 - Built-in request logging with redaction of sensitive headers, query params, and body keys.
 
 ## Primary import

@@ -57,6 +57,7 @@ describe("namespace export", () => {
       "bodyPathEquals",
       "bodyTextContains",
       "bodyTextMatches",
+      "cookieExists",
       "headerContentTypeIs",
       "headerExists",
       "headerIncludes",

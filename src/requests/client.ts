@@ -1,5 +1,5 @@
 import type { HttpMethod } from "../types.js";
-import { customRequest } from "./customRequest.js";
+import { sendRequest } from "./customRequest.js";
 import { mergeHooks } from "./hooks.js";
 import { mergeHeaders, resolveClientUrl } from "./internals.js";
 import type {
@@ -30,7 +30,7 @@ export function createClient(
   const clientRequest = async (
     requestConfig: RequestConfig,
   ): Promise<RequestResult> =>
-    customRequest(mergeClientConfig(config, requestConfig));
+    sendRequest(mergeClientConfig(config, requestConfig), config.cookieJar);
   const bodyless =
     (method: HttpMethod) =>
     (url: string, requestConfig: BodylessMethodConfig = {}) =>

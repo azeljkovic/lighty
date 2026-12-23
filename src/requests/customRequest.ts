@@ -14,6 +14,12 @@ import {
   type HttpRequestErrorOptions,
 } from "./errors.js";
 import {
+  applyCookies,
+  resolveRedirectMode,
+  storeCookies,
+  validateCookieJar,
+} from "./cookies.js";
+import {
   mergeHooks,
   runAfterResponseHooks,
   runBeforeRequestHooks,
@@ -24,8 +30,13 @@ import {
   mergeHeaders,
 } from "./internals.js";
 import { rememberRedactionRules } from "./metadata.js";
-import { applyResponseParser, decodeResponseBody } from "./response.js";
+import {
+  applyResponseParser,
+  decodeResponseBody,
+  type DecodedResponseBody,
+} from "./response.js";
 import type {
+  CookieJar,
   RequestConfig,
   RequestMetadata,
   RequestResult,
@@ -55,6 +66,16 @@ export function customRequest<TResponse = unknown, TBody = unknown>(
 export async function customRequest<TResponse = unknown, TBody = unknown>(
   config: RequestConfig<TBody, TResponse>,
 ): Promise<RequestResult<TResponse>> {
+  return sendRequest(config);
+}
+
+/** Sends a request, with the cookies of the client's jar if it has one. */
+export async function sendRequest<TResponse = unknown, TBody = unknown>(
+  config: RequestConfig<TBody, TResponse>,
+  clientCookieJar?: CookieJar,
+): Promise<RequestResult<TResponse>> {
+  const cookieJar = validateCookieJar(clientCookieJar);
+  const redirect = resolveRedirectMode(config.redirect, cookieJar);
   const parserScope = resolveResponseParserScope(config.responseParserScope);
   const beforeRequest = mergeHooks("beforeRequest", config.beforeRequest);
   const afterResponse = mergeHooks("afterResponse", config.afterResponse);
@@ -73,12 +94,13 @@ export async function customRequest<TResponse = unknown, TBody = unknown>(
     url: redactUrl(url, logger),
   });
   const signal = createRequestSignal(config.signal, config.timeoutMs);
-  const headers = await runBeforeRequestHooks(beforeRequest, {
+  const hookedHeaders = await runBeforeRequestHooks(beforeRequest, {
     method: config.method,
     url,
     headers: defaultedHeaders,
     signal,
   });
+  const headers = await applyCookies(cookieJar, url, hookedHeaders, signal);
 
   const startedAt = Date.now();
   let response: Response | undefined;
@@ -97,7 +119,7 @@ export async function customRequest<TResponse = unknown, TBody = unknown>(
       headers,
       body: requestBody.body,
       ...(isReadableStream(requestBody.body) ? { duplex: "half" } : {}),
-      redirect: config.redirect,
+      redirect,
       signal,
     };
 
@@ -105,12 +127,28 @@ export async function customRequest<TResponse = unknown, TBody = unknown>(
     const fetchedResponse = await fetch(url, init);
     response = fetchedResponse;
 
-    const decoded = await decodeResponseBody(
-      fetchedResponse,
-      url.toString(),
-      config.responseType,
-    );
+    const storeResponseCookies = () =>
+      storeCookies(
+        cookieJar,
+        fetchedResponse.headers.getSetCookie(),
+        fetchedResponse.url || url.toString(),
+      );
+
+    let decoded: DecodedResponseBody;
+    try {
+      decoded = await decodeResponseBody(
+        fetchedResponse,
+        url.toString(),
+        config.responseType,
+      );
+    } catch (error) {
+      // The cookies arrived with the headers, so an unreadable body, for
+      // example after a timeout, does not discard them.
+      await storeResponseCookies();
+      throw error;
+    }
     const durationMs = performance.now() - fetchStartedAt;
+    const cookieFailure = await storeResponseCookies();
     const logDecodedResponse = (body: unknown) =>
       logResponse(logger, () => ({
         method: config.method,
@@ -127,20 +165,23 @@ export async function customRequest<TResponse = unknown, TBody = unknown>(
         body: redactBody(body, logger),
       }));
 
-    const hookFailure = decoded.ok
-      ? await runAfterResponseHooks(afterResponse, () => ({
-          request: requestMetadata(),
-          status: fetchedResponse.status,
-          ok: fetchedResponse.ok,
-          headers: Object.fromEntries(fetchedResponse.headers.entries()),
-          durationMs,
-        }))
-      : undefined;
-    const secondaryError = hookFailure && {
-      afterResponseError: hookFailure.error,
+    const afterResponseFailure =
+      cookieFailure ??
+      (decoded.ok
+        ? await runAfterResponseHooks(afterResponse, () => ({
+            request: requestMetadata(),
+            status: fetchedResponse.status,
+            ok: fetchedResponse.ok,
+            headers: Object.fromEntries(fetchedResponse.headers.entries()),
+            durationMs,
+          }))
+        : undefined);
+    const secondaryError = afterResponseFailure && {
+      afterResponseError: afterResponseFailure.error,
     };
 
-    // HTTP failures take precedence over decode, hook and parser failures.
+    // HTTP failures take precedence over decode, cookie, hook and parser
+    // failures.
     if (!fetchedResponse.ok && config.throwOnHttpError === true) {
       const errorBody = decoded.ok ? decoded.body : decoded.text;
       await logDecodedResponse(errorBody);
@@ -160,7 +201,7 @@ export async function customRequest<TResponse = unknown, TBody = unknown>(
     }
 
     if (!decoded.ok) {
-      throw decoded.error;
+      throw Object.assign(decoded.error, secondaryError);
     }
 
     const parser = config.responseParser;
@@ -188,9 +229,9 @@ export async function customRequest<TResponse = unknown, TBody = unknown>(
 
     await logDecodedResponse(responseBody);
 
-    if (hookFailure) {
+    if (afterResponseFailure) {
       cancelUnreadBody(fetchedResponse);
-      throw hookFailure.error;
+      throw afterResponseFailure.error;
     }
 
     const result: RequestResult<TResponse> = {
