@@ -1,0 +1,92 @@
+---
+title: Hooks
+description: Add dynamic headers before a request and inspect each decoded response with beforeRequest and afterResponse hooks.
+---
+
+# Request and response hooks
+
+Hooks run code around every request. Use `beforeRequest` to add headers that aren't known in advance, such as a fresh token, and `afterResponse` to inspect or check each response.
+
+```ts
+import { createClient } from "@azeljkovic/lighty";
+
+const apiOrigin = "https://api.example.test";
+
+const client = createClient({
+  baseUrl: apiOrigin,
+  beforeRequest: [
+    async ({ url, headers, signal }) => {
+      if (url.origin === apiOrigin) {
+        headers.set("authorization", `Bearer ${await getToken({ signal })}`);
+      }
+    },
+  ],
+  afterResponse: [
+    ({ request, status, durationMs }) => {
+      console.log(request.method, request.url, status, durationMs);
+    },
+  ],
+});
+```
+
+Both options take an array of synchronous or asynchronous functions, on a client or on a single request. Hooks run one at a time, in array order. Client hooks run first, followed by the request's own hooks. A request can add hooks but can't remove the client's.
+
+## Before a request
+
+`beforeRequest` hooks run once the URL, headers and body are ready, and before the request is logged and sent. Each hook receives:
+
+| Field     | Type                       | Description                                                                        |
+| --------- | -------------------------- | ---------------------------------------------------------------------------------- |
+| `method`  | `HttpMethod`               | The HTTP method.                                                                   |
+| `url`     | `URL`                      | The resolved URL, including `params`. It isn't redacted.                           |
+| `headers` | `Headers`                  | The outgoing headers, including client and default headers. Change them in place.  |
+| `signal`  | `AbortSignal \| undefined` | Aborts with the request's `signal` or `timeoutMs`. `undefined` if neither was set. |
+
+Only changes to `headers` affect the request. Every request gets its own `Headers` object, so parallel requests can't change each other's headers or the client's defaults. Later hooks see the changes made by earlier ones.
+
+If a hook throws or rejects, the request isn't sent. It rejects with the hook's own error, and no logger hooks run.
+
+### Check the origin before adding credentials
+
+A client also accepts absolute URLs, so its hooks can run for other hosts. Compare `url.origin` with the origin the credential belongs to, as in the example above.
+
+The check covers the first request only, because hooks don't run again for redirects that fetch follows. On a redirect to another origin, fetch drops the `authorization` and `cookie` headers but still sends custom ones such as `x-api-key`. Use `redirect: "manual"` if a custom credential must not leave the origin.
+
+### Timeouts and cancellation
+
+`timeoutMs` and `signal` cover the hooks too. If either aborts while a hook is pending, the request rejects immediately and is never sent. The hook itself keeps running unless it uses `signal`, so pass `signal` on to any work it starts.
+
+## After a response
+
+`afterResponse` hooks run after the body is decoded, whatever the status. They come before `throwOnHttpError` and `responseParser` take effect. Each hook receives a read-only snapshot:
+
+| Field        | Type                               | Description                                                    |
+| ------------ | ---------------------------------- | -------------------------------------------------------------- |
+| `request`    | `RequestMetadata`                  | The method and the sanitized URL, the same as `result.request` |
+| `status`     | `number`                           | The status code.                                               |
+| `ok`         | `boolean`                          | Whether the status is 2xx.                                     |
+| `headers`    | `Readonly<Record<string, string>>` | The response headers. They aren't redacted.                    |
+| `durationMs` | `number`                           | The same measurement as [`result.durationMs`][duration].       |
+
+[duration]: ./responses.mdx#duration
+
+The body isn't available, so a hook can't consume a stream meant for the caller. Hooks don't run when there is no decoded response, for example after a network error, a timeout or malformed JSON.
+
+`timeoutMs` and `signal` don't interrupt these hooks. The request waits for them to finish.
+
+## When a hook fails
+
+| Failure                                             | The request rejects with                                                    |
+| --------------------------------------------------- | --------------------------------------------------------------------------- |
+| A `beforeRequest` hook                              | The hook's error. Nothing is sent.                                          |
+| An `afterResponse` hook only                        | The hook's error.                                                           |
+| An `afterResponse` hook, and `throwOnHttpError`     | `HttpRequestError`, with the hook's error as `error.afterResponseError`.    |
+| An `afterResponse` hook, and `responseParser` fails | `ResponseParserError`, with the hook's error as `error.afterResponseError`. |
+
+The remaining hooks of the same kind are skipped after a failure. `responseParser` still runs after a failed `afterResponse` hook, so that its error isn't hidden.
+
+## Hooks or logger
+
+Use hooks to change requests or to fail them on purpose. Use the [logger](./errors-and-logging.mdx#logger-configuration) to observe them: it receives redacted entries, while hooks receive the real URL and headers.
+
+Header changes made by hooks appear in the `requestStart` log entry, redacted like any other header. Built-in rules cover names such as `authorization` and `x-api-key`. Add other sensitive names to `redactKeys`. An error thrown by a hook is logged by name only, never with its message.

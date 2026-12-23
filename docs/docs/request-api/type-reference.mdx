@@ -161,6 +161,36 @@ results, and requests that select it return `SuccessScopedRequestResult`, so
 `data` is `unknown` until `ok` is checked. A client created with
 `responseParserScope: "success"` has the type `Client<TResponse, "success">`.
 
+## Hooks
+
+```ts
+interface BeforeRequestContext {
+  readonly method: HttpMethod;
+  readonly url: URL; // not redacted
+  readonly headers: Headers; // change in place
+  readonly signal: AbortSignal | undefined;
+}
+
+type BeforeRequestHook = (
+  context: BeforeRequestContext,
+) => void | Promise<void>;
+
+interface AfterResponseContext {
+  readonly request: Readonly<RequestMetadata>;
+  readonly status: number;
+  readonly ok: boolean;
+  readonly headers: Readonly<Record<string, string>>; // not redacted
+  readonly durationMs: number;
+}
+
+type AfterResponseHook = (
+  context: AfterResponseContext,
+) => void | Promise<void>;
+```
+
+See [Request and response hooks](./hooks.mdx) for their order and failure
+handling.
+
 ## RequestConfig
 
 ```ts
@@ -177,6 +207,8 @@ interface RequestConfig<TBody = unknown, TResponse = unknown> {
   responseParser?: ResponseParserHook<TResponse>;
   responseParserScope?: ResponseParserScope;
   redirect?: RequestRedirectMode;
+  beforeRequest?: readonly BeforeRequestHook[];
+  afterResponse?: readonly AfterResponseHook[];
   logger?: RequestLoggerConfig;
 }
 ```
@@ -197,6 +229,8 @@ The complete request config accepted by `customRequest`.
 | `responseParser`      | No       | Runtime response validation or transformation hook.                                                                                                              |
 | `responseParserScope` | No       | `"all"` (default) or `"success"`. See [ResponseParserScope](#responseparserscope).                                                                               |
 | `redirect`            | No       | Fetch redirect behavior.                                                                                                                                         |
+| `beforeRequest`       | No       | Hooks that run before the request is sent. See [Hooks](#hooks).                                                                                                  |
+| `afterResponse`       | No       | Hooks that run after a response is decoded. See [Hooks](#hooks).                                                                                                 |
 | `logger`              | No       | Logger level, disabled flag, or custom logger.                                                                                                                   |
 
 ## MethodConfig
@@ -213,6 +247,8 @@ interface MethodConfig<TBody = unknown, TResponse = unknown> {
   responseParser?: ResponseParserHook<TResponse>;
   responseParserScope?: ResponseParserScope;
   redirect?: RequestRedirectMode;
+  beforeRequest?: readonly BeforeRequestHook[];
+  afterResponse?: readonly AfterResponseHook[];
   logger?: RequestLoggerConfig;
 }
 ```
@@ -260,6 +296,8 @@ interface ClientConfig<TResponse = unknown> {
   responseParser?: ResponseParserHook<TResponse>;
   responseParserScope?: ResponseParserScope;
   redirect?: RequestRedirectMode;
+  beforeRequest?: readonly BeforeRequestHook[];
+  afterResponse?: readonly AfterResponseHook[];
   logger?: RequestLoggerConfig;
 }
 ```
@@ -369,6 +407,7 @@ interface HttpRequestErrorOptions<TBody = unknown> {
   body: TBody;
   url: string;
   cause?: unknown; // set when the error body could not be decoded
+  afterResponseError?: unknown; // set when an afterResponse hook also failed
 }
 
 interface InvalidJsonResponseErrorOptions {
@@ -387,6 +426,7 @@ interface ResponseParserErrorOptions {
   body: unknown; // the decoded body the parser rejected
   request: RequestMetadata; // URL sanitized like result.request
   cause: unknown; // the error thrown by the parser
+  afterResponseError?: unknown; // set when an afterResponse hook also failed
 }
 ```
 

@@ -14,6 +14,11 @@ import {
   type HttpRequestErrorOptions,
 } from "./errors.js";
 import {
+  mergeHooks,
+  runAfterResponseHooks,
+  runBeforeRequestHooks,
+} from "./hooks.js";
+import {
   buildRequestUrl,
   createRequestSignal,
   mergeHeaders,
@@ -36,6 +41,10 @@ import type {
  * whether the parser runs on every returned result (`"all"`, the default) or
  * only on 2xx results (`"success"`), in which case the result is
  * discriminated on `ok`.
+ *
+ * `beforeRequest` hooks run before the request is logged and sent.
+ * `afterResponse` hooks run once the body is decoded, before HTTP errors and
+ * the parser. HTTP and parser errors take precedence over their failures.
  */
 export function customRequest<TResponse = unknown, TBody = unknown>(
   config: RequestConfig<TBody, TResponse> & { responseParserScope: "success" },
@@ -47,10 +56,12 @@ export async function customRequest<TResponse = unknown, TBody = unknown>(
   config: RequestConfig<TBody, TResponse>,
 ): Promise<RequestResult<TResponse>> {
   const parserScope = resolveResponseParserScope(config.responseParserScope);
+  const beforeRequest = mergeHooks("beforeRequest", config.beforeRequest);
+  const afterResponse = mergeHooks("afterResponse", config.afterResponse);
   const logger = resolveLogger(config.logger);
   const url = buildRequestUrl(config.url, config.params);
   const requestBody = serializeRequestBody(config.body);
-  const headers = mergeHeaders(
+  const defaultedHeaders = mergeHeaders(
     {
       Accept: "application/json",
       ...(requestBody.isJson ? { "Content-Type": "application/json" } : {}),
@@ -60,6 +71,13 @@ export async function customRequest<TResponse = unknown, TBody = unknown>(
   const requestMetadata = (): RequestMetadata => ({
     method: config.method,
     url: redactUrl(url, logger),
+  });
+  const signal = createRequestSignal(config.signal, config.timeoutMs);
+  const headers = await runBeforeRequestHooks(beforeRequest, {
+    method: config.method,
+    url,
+    headers: defaultedHeaders,
+    signal,
   });
 
   const startedAt = Date.now();
@@ -80,7 +98,7 @@ export async function customRequest<TResponse = unknown, TBody = unknown>(
       body: requestBody.body,
       ...(isReadableStream(requestBody.body) ? { duplex: "half" } : {}),
       redirect: config.redirect,
-      signal: createRequestSignal(config.signal, config.timeoutMs),
+      signal,
     };
 
     const fetchStartedAt = performance.now();
@@ -109,7 +127,20 @@ export async function customRequest<TResponse = unknown, TBody = unknown>(
         body: redactBody(body, logger),
       }));
 
-    // HTTP failures take precedence over decode failures and the parser.
+    const hookFailure = decoded.ok
+      ? await runAfterResponseHooks(afterResponse, () => ({
+          request: requestMetadata(),
+          status: fetchedResponse.status,
+          ok: fetchedResponse.ok,
+          headers: Object.fromEntries(fetchedResponse.headers.entries()),
+          durationMs,
+        }))
+      : undefined;
+    const secondaryError = hookFailure && {
+      afterResponseError: hookFailure.error,
+    };
+
+    // HTTP failures take precedence over decode, hook and parser failures.
     if (!fetchedResponse.ok && config.throwOnHttpError === true) {
       const errorBody = decoded.ok ? decoded.body : decoded.text;
       await logDecodedResponse(errorBody);
@@ -120,6 +151,7 @@ export async function customRequest<TResponse = unknown, TBody = unknown>(
         headers: Object.fromEntries(fetchedResponse.headers.entries()),
         body: errorBody,
         url: fetchedResponse.url || url.toString(),
+        ...secondaryError,
       };
       if (!decoded.ok) {
         options.cause = decoded.error;
@@ -149,11 +181,17 @@ export async function customRequest<TResponse = unknown, TBody = unknown>(
           body: decoded.body,
           request: requestMetadata(),
           cause: error,
+          ...secondaryError,
         });
       }
     }
 
     await logDecodedResponse(responseBody);
+
+    if (hookFailure) {
+      cancelUnreadBody(fetchedResponse);
+      throw hookFailure.error;
+    }
 
     const result: RequestResult<TResponse> = {
       status: fetchedResponse.status,
@@ -186,6 +224,13 @@ export async function customRequest<TResponse = unknown, TBody = unknown>(
         ? {}
         : { error: toLogError(requestError) }),
     }));
+  }
+}
+
+/** Releases the connection of a response that the caller will not receive. */
+function cancelUnreadBody(response: Response) {
+  if (response.body && !response.bodyUsed && !response.body.locked) {
+    response.body.cancel().catch(() => {});
   }
 }
 

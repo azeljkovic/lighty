@@ -8,6 +8,8 @@ export interface HttpRequestErrorOptions<TBody = unknown> {
   url: string;
   /** Set when the error body could not be decoded, for example malformed JSON. */
   cause?: unknown;
+  /** The error of a failed `afterResponse` hook. Set only when one failed. */
+  afterResponseError?: unknown;
 }
 
 export interface InvalidJsonResponseErrorOptions {
@@ -29,6 +31,8 @@ export interface ResponseParserErrorOptions {
   request: RequestMetadata;
   /** The error thrown or rejected by the parser. */
   cause: unknown;
+  /** The error of a failed `afterResponse` hook. Set only when one failed. */
+  afterResponseError?: unknown;
 }
 
 /**
@@ -42,6 +46,8 @@ export class HttpRequestError<TBody = unknown> extends Error {
   headers: Record<string, string>;
   body: TBody;
   url: string;
+  /** The error of a failed `afterResponse` hook. Set only when one failed. */
+  declare afterResponseError?: unknown;
 
   constructor(options: HttpRequestErrorOptions<TBody>) {
     super(
@@ -54,6 +60,9 @@ export class HttpRequestError<TBody = unknown> extends Error {
     this.headers = options.headers;
     this.body = options.body;
     this.url = options.url;
+    if ("afterResponseError" in options) {
+      this.afterResponseError = options.afterResponseError;
+    }
   }
 }
 
@@ -88,6 +97,8 @@ export class ResponseParserError extends Error {
   headers: Record<string, string>;
   body: unknown;
   request: RequestMetadata;
+  /** The error of a failed `afterResponse` hook. Set only when one failed. */
+  declare afterResponseError?: unknown;
 
   constructor(options: ResponseParserErrorOptions) {
     super(
@@ -100,5 +111,8 @@ export class ResponseParserError extends Error {
     this.headers = options.headers;
     this.body = options.body;
     this.request = options.request;
+    if ("afterResponseError" in options) {
+      this.afterResponseError = options.afterResponseError;
+    }
   }
 }

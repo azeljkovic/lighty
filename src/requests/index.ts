@@ -17,6 +17,10 @@ export {
 } from "./shortcuts.js";
 
 export type {
+  AfterResponseContext,
+  AfterResponseHook,
+  BeforeRequestContext,
+  BeforeRequestHook,
   BodyRequestFunction,
   BodylessMethodConfig,
   BodylessRequestFunction,
