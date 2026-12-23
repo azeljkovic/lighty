@@ -83,6 +83,7 @@ interface RequestResult<TResponse = unknown> {
   data: TResponse;
   response: Response;
   request?: RequestMetadata; // set by lighty requests
+  durationMs?: number; // set by lighty requests
 }
 
 interface RequestMetadata {
@@ -107,6 +108,7 @@ result.headers["content-type"];
 result.data.name;
 result.response.url;
 result.request?.url; // sanitized request URL, used in assertion failures
+result.durationMs; // fetch and body read time in milliseconds
 ```
 
 `TResponse` is a compile-time type assertion only. It does not validate the

@@ -80,6 +80,7 @@ describe("namespace export", () => {
       "responseIsTooManyRequests",
       "responseIsUnauthorized",
       "responseIsUnprocessableEntity",
+      "responseTimeIsBelow",
       "responseWasRedirectedTo",
       "statusCodeIs",
       "statusCodeIs2xx",

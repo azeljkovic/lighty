@@ -220,6 +220,10 @@ application-specific rules. A custom logger emits `response` only when its
 level is `"verbose"`; `requestStart` and `requestEnd` run unless the level is
 `"off"`.
 
+The `durationMs` of a `requestEnd` entry is end to end: it includes the other
+logger hooks and `responseParser`. The [`durationMs` of a result](./responses#duration)
+covers only fetch and the body read.
+
 ## Redaction
 
 Before data reaches logger hooks, `lighty` redacts sensitive values from:
