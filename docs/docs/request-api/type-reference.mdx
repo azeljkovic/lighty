@@ -304,6 +304,18 @@ interface Client {
 }
 ```
 
+## withServer
+
+```ts
+function withServer<TValue>(
+  handlerOrServer: RequestListener | Server,
+  run: (client: Client) => TValue | Promise<TValue>,
+): Promise<TValue>;
+```
+
+`RequestListener` and `Server` come from `node:http`, so TypeScript projects need
+`@types/node`. See [Local servers](./local-servers.mdx).
+
 ## Related types
 
 `types.ts` imports these public platform and library types:

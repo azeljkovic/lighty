@@ -75,6 +75,22 @@ describe("users API", () => {
 });
 ```
 
+## Testing a local server
+
+If the app under test runs in the same process, `withServer` starts it on a free
+port, gives you a connected client, and stops it afterwards:
+
+```ts
+import { lightyAssert, withServer } from "@azeljkovic/lighty";
+import { app } from "../src/app.js";
+
+await withServer(app, async (client) => {
+  lightyAssert.responseIsOk(await client.getRequest("/health"));
+});
+```
+
+See [Local servers](./request-api/local-servers.mdx) for ownership and shutdown rules.
+
 ## Direct helpers
 
 Use direct helpers when you do not need a shared client:

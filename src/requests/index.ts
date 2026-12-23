@@ -5,6 +5,7 @@ export {
   ResponseParserError,
 } from "./errors.js";
 export { customRequest } from "./customRequest.js";
+export { withServer } from "./server.js";
 export {
   deleteRequest,
   getRequest,
