@@ -22,11 +22,12 @@ interface ClientConfig {
   redirect?: RequestRedirectMode;
   beforeRequest?: readonly BeforeRequestHook[];
   afterResponse?: readonly AfterResponseHook[];
+  cookieJar?: CookieJar;
   logger?: RequestLoggerConfig;
 }
 ```
 
-Client options are defaults. Per-request options override them, except that [headers are merged](#header-merging) and [hooks](./hooks.mdx) add up: client hooks run first, followed by the request's own hooks.
+Client options are defaults. Per-request options override them, except that [headers are merged](#header-merging) and [hooks](./hooks.mdx) add up: client hooks run first, followed by the request's own hooks. `cookieJar` can't be set per request; see [Cookies](./cookies.mdx).
 
 ```ts
 import { createClient } from "@azeljkovic/lighty";

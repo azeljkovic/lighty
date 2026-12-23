@@ -26,6 +26,7 @@ export type {
   BodylessRequestFunction,
   Client,
   ClientConfig,
+  CookieJar,
   CustomRequestFunction,
   FailureRequestResult,
   MethodConfig,

@@ -27,6 +27,7 @@ lightyAssert.headerIncludes(result, "content-type", "application/json");
 | `headerIncludes(response, name, value)`                | Checks that the header value contains text.                                                                             |
 | `headerMatches(response, name, pattern)`               | Checks a regular expression against the header value.                                                                   |
 | `headerSatisfies(response, name, predicate, message?)` | Checks a custom condition.                                                                                              |
+| `cookieExists(response, name)`                         | Checks that the response sets a cookie with this exact, case-sensitive name.                                            |
 | `headerContentTypeIs(response, value)`                 | Shorthand for an exact `content-type` check.                                                                            |
 
 Use `headerIncludes` for media types that include parameters such as a charset:
@@ -45,6 +46,15 @@ Use `headerIsAbsent` to check that a response does not expose a header:
 
 ```ts
 lightyAssert.headerIsAbsent(result, "x-debug-token");
+```
+
+Use `cookieExists` to check that a response sets a cookie. It reads the
+response's `Set-Cookie` headers, not a client's
+[cookie jar](../request-api/cookies.mdx#assert-on-cookies), and a header that
+expires the cookie also counts. Failures list cookie names without their values:
+
+```ts
+lightyAssert.cookieExists(result, "sid");
 ```
 
 Values of sensitive headers such as `set-cookie` and `authorization` are shown

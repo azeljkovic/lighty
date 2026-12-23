@@ -103,6 +103,24 @@ export type AfterResponseHook = (
   context: AfterResponseContext,
 ) => void | Promise<void>;
 
+/**
+ * Stores cookies between a client's requests. The jar decides which cookies to
+ * keep and which ones apply to a URL. A `CookieJar` from `tough-cookie` can be
+ * passed as it is.
+ */
+export interface CookieJar {
+  /**
+   * Returns the value of the `Cookie` header for a request to `url`, or an
+   * empty string if no cookie applies.
+   */
+  getCookieString(url: string): string | Promise<string>;
+  /**
+   * Stores one `Set-Cookie` header value received from `url`. A returned
+   * promise is awaited; its value is ignored.
+   */
+  setCookie(cookie: string, url: string): unknown;
+}
+
 export interface RequestResult<TResponse = unknown> {
   status: number;
   ok: boolean;
@@ -202,6 +220,11 @@ export interface ClientConfig<TResponse = unknown> {
   beforeRequest?: readonly BeforeRequestHook[];
   /** Run in order after every decoded response. A request's own hooks run after them. */
   afterResponse?: readonly AfterResponseHook[];
+  /**
+   * Sends and stores cookies for every request of the client. Redirects are
+   * then returned instead of followed, and `redirect: "follow"` is rejected.
+   */
+  cookieJar?: CookieJar;
   logger?: RequestLoggerConfig;
 }
 

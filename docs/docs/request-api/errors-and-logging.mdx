@@ -116,18 +116,19 @@ The URL is redacted with the request logger's rules, like `result.request.url`.
 The body is read once. When several things go wrong, the first matching row
 wins:
 
-| Response                    | `throwOnHttpError` | Outcome                                                                          |
-| --------------------------- | ------------------ | -------------------------------------------------------------------------------- |
-| Non-2xx                     | `true`             | `HttpRequestError` with the decoded body (or raw text and a `cause`). No parser. |
-| Malformed JSON              | Any                | `InvalidJsonResponseError` with status and raw text. No parser.                  |
-| Parser throws               | Any                | `ResponseParserError` with the parser's error as `cause`.                        |
-| `afterResponse` hook throws | Any                | The hook's own error.                                                            |
-| Non-2xx, scope `success`    | `false`            | Returned result with the decoded body as `unknown`. No parser.                   |
-| Otherwise                   | Any                | Returned result with the parser's output as `data`.                              |
+| Response                                  | `throwOnHttpError` | Outcome                                                                          |
+| ----------------------------------------- | ------------------ | -------------------------------------------------------------------------------- |
+| Non-2xx                                   | `true`             | `HttpRequestError` with the decoded body (or raw text and a `cause`). No parser. |
+| Malformed JSON                            | Any                | `InvalidJsonResponseError` with status and raw text. No parser.                  |
+| Parser throws                             | Any                | `ResponseParserError` with the parser's error as `cause`.                        |
+| Cookie jar or `afterResponse` hook throws | Any                | The jar's or hook's own error.                                                   |
+| Non-2xx, scope `success`                  | `false`            | Returned result with the decoded body as `unknown`. No parser.                   |
+| Otherwise                                 | Any                | Returned result with the parser's output as `data`.                              |
 
-If an [`afterResponse` hook](./hooks.mdx#when-a-hook-fails) fails together with an
-HTTP or parser error, the HTTP or parser error is thrown and the hook's error is
-kept as its `afterResponseError`.
+If an [`afterResponse` hook](./hooks.mdx#when-a-hook-fails) or
+[cookie jar](./cookies.mdx#when-the-jar-fails) fails together with an HTTP, JSON
+or parser error, that error is thrown and the hook's or jar's error is kept as
+its `afterResponseError`.
 
 ## Redirects
 

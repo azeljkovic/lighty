@@ -42,7 +42,7 @@ Both options take an array of synchronous or asynchronous functions, on a client
 | `headers` | `Headers`                  | The outgoing headers, including client and default headers. Change them in place.  |
 | `signal`  | `AbortSignal \| undefined` | Aborts with the request's `signal` or `timeoutMs`. `undefined` if neither was set. |
 
-Only changes to `headers` affect the request. Every request gets its own `Headers` object, so parallel requests can't change each other's headers or the client's defaults. Later hooks see the changes made by earlier ones.
+Only changes to `headers` affect the request. A `cookie` header set here replaces the cookies of the client's [cookie jar](./cookies.mdx), which are added after the hooks and aren't visible to them. Every request gets its own `Headers` object, so parallel requests can't change each other's headers or the client's defaults. Later hooks see the changes made by earlier ones.
 
 If a hook throws or rejects, the request isn't sent. It rejects with the hook's own error, and no logger hooks run.
 
@@ -70,7 +70,7 @@ The check covers the first request only, because hooks don't run again for redir
 
 [duration]: ./responses.mdx#duration
 
-The body isn't available, so a hook can't consume a stream meant for the caller. Hooks don't run when there is no decoded response, for example after a network error, a timeout or malformed JSON.
+The body isn't available, so a hook can't consume a stream meant for the caller. Hooks don't run when there is no decoded response, for example after a network error, a timeout or malformed JSON. They also don't run when a [cookie jar](./cookies.mdx#when-the-jar-fails) fails to store a cookie.
 
 `timeoutMs` and `signal` don't interrupt these hooks. The request waits for them to finish.
 

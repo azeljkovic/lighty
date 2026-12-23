@@ -135,7 +135,7 @@ Client methods:
 - `client.headRequest(url, config?)`
 - `client.optionsRequest(url, config?)`
 
-Per-request options override client defaults. Headers are merged case-insensitively, and request-level headers win over client-level headers. [Hooks](#request-and-response-hooks) add up: client hooks run first, followed by request hooks.
+Per-request options override client defaults. Headers are merged case-insensitively, and request-level headers win over client-level headers. [Hooks](#request-and-response-hooks) add up: client hooks run first, followed by request hooks. A [cookie jar](#cookies-and-sessions) can only be set on a client.
 
 ### Direct Request Helpers
 
@@ -371,6 +371,30 @@ Hooks can be asynchronous and run one at a time, client hooks first. Check `url.
 - If a `beforeRequest` hook fails, the request isn't sent and rejects with the hook's error. `timeoutMs` and `signal` cover these hooks.
 - `afterResponse` hooks run for every status, before `throwOnHttpError` and `responseParser` take effect. A failure rejects an otherwise successful request. If the request also fails with `HttpRequestError` or `ResponseParserError`, that error is thrown and the hook's error is kept as `afterResponseError`.
 
+### Cookies and Sessions
+
+A client with a `cookieJar` stores the cookies it receives and sends them with later requests. lighty doesn't include a jar; one from [tough-cookie](https://github.com/salesforce/tough-cookie) can be passed as it is:
+
+```js
+import { CookieJar } from "tough-cookie";
+
+const client = createClient({
+  baseUrl: "https://app.example.test",
+  cookieJar: new CookieJar(),
+});
+
+const login = await client.postRequest("/login", { body: credentials });
+lightyAssert.responseRedirectsTo(login, "/me");
+lightyAssert.cookieExists(login, "sid");
+
+lightyAssert.responseIsOk(await client.getRequest("/me"));
+```
+
+- Use one jar per client for isolated sessions, or share a jar on purpose.
+- Redirects aren't followed, because fetch would hide cookies set along the way. Request the next URL yourself. `redirect: "follow"` is rejected.
+- An explicit `Cookie` header replaces the jar's cookies for that request.
+- Any object with `getCookieString(url)` and `setCookie(cookie, url)` works as a jar. If it fails to store a cookie, the request rejects with the jar's error.
+
 ### Timeouts and Abort Signals
 
 Use `timeoutMs` for request timeouts:
@@ -387,7 +411,7 @@ You can also pass an `AbortSignal`. If both `signal` and `timeoutMs` are provide
 
 ### Redirects
 
-`redirect` is passed to `fetch` and supports `follow`, `manual`, and `error`:
+`redirect` is passed to `fetch` and supports `follow`, `manual`, and `error`. Clients with a [cookie jar](#cookies-and-sessions) default to `manual`:
 
 ```js
 const result = await client.getRequest("/redirect-to", {
@@ -509,7 +533,10 @@ lightyAssert.headerSatisfies(result, "cache-control", (value) =>
   value.includes("max-age"),
 );
 lightyAssert.headerContentTypeIs(result, "application/json");
+lightyAssert.cookieExists(result, "sid");
 ```
+
+`cookieExists` checks that this response sets a cookie with that exact name. It doesn't look in a cookie jar, and a `Set-Cookie` header that expires the cookie also counts. Failures list cookie names, never values.
 
 ### Body Assertions
 

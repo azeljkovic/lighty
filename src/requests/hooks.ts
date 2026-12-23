@@ -1,9 +1,13 @@
+import { runUnlessAborted } from "./internals.js";
 import type { AfterResponseContext, BeforeRequestContext } from "./types.js";
 
 type Hook<TContext> = (context: TContext) => void | Promise<void>;
 
-/** The first `afterResponse` failure. Wrapped because hooks can throw any value. */
-export interface HookFailure {
+/**
+ * The first failure while storing cookies or running `afterResponse` hooks.
+ * Wrapped because any value can be thrown.
+ */
+export interface AfterResponseFailure {
   error: unknown;
 }
 
@@ -69,7 +73,7 @@ export async function runBeforeRequestHooks(
 export async function runAfterResponseHooks(
   hooks: readonly Hook<AfterResponseContext>[],
   createContext: () => AfterResponseContext,
-): Promise<HookFailure | undefined> {
+): Promise<AfterResponseFailure | undefined> {
   if (hooks.length === 0) {
     return undefined;
   }
@@ -90,31 +94,6 @@ export async function runAfterResponseHooks(
   }
 
   return undefined;
-}
-
-async function runUnlessAborted(
-  run: () => Promise<void>,
-  signal: AbortSignal | undefined,
-): Promise<void> {
-  if (!signal) {
-    return run();
-  }
-
-  signal.throwIfAborted();
-
-  let onAbort = () => {};
-  const aborted = new Promise<never>((_resolve, reject) => {
-    onAbort = () => reject(signal.reason);
-  });
-  signal.addEventListener("abort", onAbort, { once: true });
-
-  try {
-    await Promise.race([run(), aborted]);
-  } finally {
-    signal.removeEventListener("abort", onAbort);
-  }
-
-  signal.throwIfAborted();
 }
 
 /** Copies headers to a record, keeping the original casing of known names. */

@@ -8,7 +8,7 @@ export interface HttpRequestErrorOptions<TBody = unknown> {
   url: string;
   /** Set when the error body could not be decoded, for example malformed JSON. */
   cause?: unknown;
-  /** The error of a failed `afterResponse` hook. Set only when one failed. */
+  /** The error of a failed `afterResponse` hook or cookie jar. Set only when one failed. */
   afterResponseError?: unknown;
 }
 
@@ -31,7 +31,7 @@ export interface ResponseParserErrorOptions {
   request: RequestMetadata;
   /** The error thrown or rejected by the parser. */
   cause: unknown;
-  /** The error of a failed `afterResponse` hook. Set only when one failed. */
+  /** The error of a failed `afterResponse` hook or cookie jar. Set only when one failed. */
   afterResponseError?: unknown;
 }
 
@@ -46,7 +46,7 @@ export class HttpRequestError<TBody = unknown> extends Error {
   headers: Record<string, string>;
   body: TBody;
   url: string;
-  /** The error of a failed `afterResponse` hook. Set only when one failed. */
+  /** The error of a failed `afterResponse` hook or cookie jar. Set only when one failed. */
   declare afterResponseError?: unknown;
 
   constructor(options: HttpRequestErrorOptions<TBody>) {
@@ -72,6 +72,8 @@ export class InvalidJsonResponseError extends Error {
   headers: Record<string, string>;
   body: string;
   url: string;
+  /** The error of a cookie jar that failed to store a cookie. Set only when one failed. */
+  declare afterResponseError?: unknown;
 
   constructor(options: InvalidJsonResponseErrorOptions) {
     super(
@@ -97,7 +99,7 @@ export class ResponseParserError extends Error {
   headers: Record<string, string>;
   body: unknown;
   request: RequestMetadata;
-  /** The error of a failed `afterResponse` hook. Set only when one failed. */
+  /** The error of a failed `afterResponse` hook or cookie jar. Set only when one failed. */
   declare afterResponseError?: unknown;
 
   constructor(options: ResponseParserErrorOptions) {

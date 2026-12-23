@@ -26,6 +26,7 @@ const sidebars: SidebarsConfig = {
         "request-api/params-and-body",
         "request-api/responses",
         "request-api/hooks",
+        "request-api/cookies",
         "request-api/errors-and-logging",
         "request-api/type-reference",
       ],

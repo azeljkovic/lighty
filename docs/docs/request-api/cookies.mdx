@@ -1,0 +1,141 @@
+---
+title: Cookies
+description: Stay signed in across requests by giving a client a cookie jar, and assert which cookies a response sets.
+---
+
+# Cookies and sessions
+
+By default, lighty doesn't remember cookies. Give a client a `cookieJar` and it stores the cookies it receives and sends them with later requests, so a test can log in once and stay signed in.
+
+lighty has no cookie store of its own. Install one, such as [tough-cookie](https://github.com/salesforce/tough-cookie):
+
+```sh
+pnpm add --save-dev tough-cookie
+```
+
+```ts
+import { createClient, lightyAssert } from "@azeljkovic/lighty";
+import { CookieJar } from "tough-cookie";
+
+const client = createClient({
+  baseUrl: "https://app.example.test",
+  cookieJar: new CookieJar(),
+});
+
+const login = await client.postRequest("/login", {
+  body: { username: "ada", password: "correct horse" },
+});
+lightyAssert.responseRedirectsTo(login, "/me");
+lightyAssert.cookieExists(login, "sid");
+
+// Redirects aren't followed, so request the next page yourself.
+lightyAssert.responseIsOk(await client.getRequest("/me"));
+
+await client.postRequest("/logout");
+lightyAssert.responseIsUnauthorized(await client.getRequest("/me"));
+```
+
+Each jar is a separate session. Create one per client to test two users, or an anonymous visitor, side by side. Pass the same jar to several clients to share a session on purpose. `cookieJar` is a client option only: direct helpers such as `getRequest` and individual requests don't accept it.
+
+## Redirects aren't followed
+
+A client with a `cookieJar` uses `redirect: "manual"` by default. When fetch follows a redirect, it hides the responses in between, and any cookies they set would be lost. Many login endpoints set their session cookie on exactly such a response.
+
+Check the redirect with [`responseRedirectsTo`](../assertions/responses.mdx) and then request the next URL explicitly, as in the example above. `redirect: "follow"` is rejected with a `TypeError`. `redirect: "error"` works as usual. Clients without a jar still follow redirects.
+
+A redirect isn't a 2xx response, so it throws `HttpRequestError` when `throwOnHttpError` is `true`. Set it to `false` for the login request.
+
+## Which cookies are sent
+
+The jar chooses the cookies for each request from its full URL, after [`beforeRequest` hooks](./hooks.mdx) have run.
+
+An explicit `Cookie` header always wins, whether it comes from the client, the request or a hook. The jar's cookies are then left out, never combined with it. Set the header to an empty string to send one request without the session:
+
+```ts
+const anonymous = await client.getRequest("/me", { headers: { cookie: "" } });
+```
+
+## Which cookies are stored
+
+Every `Set-Cookie` header is passed to the jar separately and in order, with the URL of the response. This happens for every status, including 401 and 403, and also when the body can't be read or parsed. The cookies are stored before `afterResponse` hooks run.
+
+`result.headers["set-cookie"]` holds only the last cookie. Use `result.response.headers.getSetCookie()` to read all of them.
+
+## Assert on cookies
+
+`cookieExists(response, name)` checks that a response sets a cookie. Names are case-sensitive. Failures list the names of the cookies the response set, never their values.
+
+It checks this one response, not the jar:
+
+- It fails for a later response that doesn't set the cookie again, even though the jar still stores it.
+- It passes for a logout response that expires the cookie, because that response does send a `Set-Cookie` header for it.
+
+To check what is stored, ask the jar:
+
+```ts
+const cookieJar = new CookieJar();
+// …
+assert.equal(await cookieJar.getCookieString("https://app.example.test"), "");
+```
+
+## With a local server
+
+The client from [`withServer`](./local-servers.mdx) has no jar. Pass a `node:http` server and create a client for its address:
+
+```ts
+import { createServer } from "node:http";
+import type { AddressInfo } from "node:net";
+
+const server = createServer(app);
+
+await withServer(server, async () => {
+  const { port } = server.address() as AddressInfo;
+  const client = createClient({
+    baseUrl: `http://127.0.0.1:${port}`,
+    cookieJar: new CookieJar(),
+  });
+  // …
+});
+```
+
+## Use another jar
+
+Any object with these two methods works. Both can be synchronous or asynchronous:
+
+```ts
+interface CookieJar {
+  getCookieString(url: string): string | Promise<string>;
+  setCookie(cookie: string, url: string): unknown;
+}
+```
+
+`getCookieString` returns the `Cookie` header value for a URL, or an empty string. `setCookie` receives one `Set-Cookie` header value and the URL it came from. A returned promise is awaited.
+
+## When the jar fails
+
+| Failure                                      | The request rejects with                                              |
+| -------------------------------------------- | --------------------------------------------------------------------- |
+| `getCookieString`                            | The jar's error. Nothing is sent.                                     |
+| `setCookie` only                             | The jar's error, after the remaining cookies were passed to the jar.  |
+| `setCookie`, and an HTTP, JSON or parser one | That other error, with the jar's error as `error.afterResponseError`. |
+| `setCookie`, and the body can't be read      | The read error, such as a timeout. The jar's error isn't kept.        |
+
+`afterResponse` hooks don't run after `setCookie` fails. `timeoutMs` and `signal` cover `getCookieString` but don't interrupt `setCookie`.
+
+tough-cookie rejects a cookie whose `Domain` doesn't match the response's host. This is common when an app sets its production domain while it runs on a local address. Configure the domain in the app, or ignore such cookies like a browser does:
+
+```ts
+const jar = new CookieJar();
+
+const client = createClient({
+  cookieJar: {
+    getCookieString: (url) => jar.getCookieString(url),
+    setCookie: (cookie, url) =>
+      jar.setCookie(cookie, url, { ignoreError: true }),
+  },
+});
+```
+
+## Logging
+
+Cookie values from the jar appear as `[REDACTED]` in log entries, and an error thrown by the jar is logged by name only. `afterResponse` hooks receive response headers unredacted, including `set-cookie`.
