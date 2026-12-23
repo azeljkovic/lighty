@@ -155,3 +155,5 @@ await postRequest("https://api.example.test/events", {
 If `timeoutMs` is provided, `lighty` creates a timeout signal with `AbortSignal.timeout(timeoutMs)`.
 
 If both `signal` and `timeoutMs` are provided, `lighty` combines them with `AbortSignal.any`. The request aborts when either the caller's signal or the timeout signal aborts.
+
+A timeout cancels the request, so there is no result to assert on. To let a slow request finish and then check how long it took, use [`responseTimeIsBelow`](../assertions/responses#response-time).

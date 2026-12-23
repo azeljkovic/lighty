@@ -1,3 +1,4 @@
+import type { RequestResult } from "../requests/index.js";
 import { check, type AssertionScope, type StackStartFn } from "./format.js";
 import {
   describeExpectedRedirect,
@@ -263,6 +264,50 @@ export function statusCodeIsInRange(
     minStatusCode,
     maxStatusCode,
   );
+}
+
+/**
+ * Checks that `result.durationMs` is strictly less than `limitMs`. The duration
+ * covers fetch, followed redirects and the body read; see
+ * `RequestResult.durationMs`. A native `Response` has no duration.
+ */
+export function responseTimeIsBelow(
+  result: RequestResult<unknown>,
+  limitMs: number,
+) {
+  if (!Number.isFinite(limitMs) || limitMs <= 0) {
+    throw new TypeError("limitMs must be a finite, positive number");
+  }
+
+  const scope = scopeFor("responseTimeIsBelow", responseTimeIsBelow, result);
+  getResponse(result);
+  // Untyped callers can pass anything, including a native Response.
+  const durationMs: unknown = result.durationMs;
+
+  check(durationMs !== undefined, scope, () => ({
+    message:
+      "Response time is unknown because durationMs is missing; pass the complete result returned by a lighty request",
+  }));
+
+  check(isDuration(durationMs), scope, (format) => ({
+    message: `Response durationMs must be a finite, nonnegative number; received ${format.value(durationMs)}`,
+  }));
+
+  check(durationMs < limitMs, scope, () => ({
+    message: `Response took ${formatMs(durationMs)} ms; expected less than ${limitMs} ms`,
+    actual: durationMs,
+    expected: limitMs,
+    operator: "<",
+  }));
+}
+
+function isDuration(value: unknown): value is number {
+  return typeof value === "number" && Number.isFinite(value) && value >= 0;
+}
+
+/** Rounds to microseconds for display only. */
+function formatMs(durationMs: number): string {
+  return String(Number(durationMs.toFixed(3)));
 }
 
 function scopeFor(

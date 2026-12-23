@@ -15,18 +15,22 @@ interface RequestResult<TResponse = unknown> {
   headers: Record<string, string>;
   data: TResponse;
   response: Response;
+  request?: RequestMetadata; // set by lighty requests
+  durationMs?: number; // set by lighty requests
 }
 ```
 
 ## Result fields
 
-| Field      | Description                                                                |
-| ---------- | -------------------------------------------------------------------------- |
-| `status`   | Numeric HTTP status from the response.                                     |
-| `ok`       | Same meaning as `Response.ok`; true for status codes in the 200-299 range. |
-| `headers`  | Plain object created from `response.headers.entries()`.                    |
-| `data`     | Parsed response body. `TResponse` controls its compile-time type only.     |
-| `response` | The original `Response` object returned by `fetch`.                        |
+| Field        | Description                                                                        |
+| ------------ | ---------------------------------------------------------------------------------- |
+| `status`     | Numeric HTTP status from the response.                                             |
+| `ok`         | Same meaning as `Response.ok`; true for status codes in the 200-299 range.         |
+| `headers`    | Plain object created from `response.headers.entries()`.                            |
+| `data`       | Parsed response body. `TResponse` controls its compile-time type only.             |
+| `response`   | The original `Response` object returned by `fetch`.                                |
+| `request`    | The method and sanitized URL of the request.                                       |
+| `durationMs` | How long fetch and the body read took, in milliseconds. See [Duration](#duration). |
 
 ## Automatic parsing
 
@@ -181,6 +185,32 @@ if (result.data === undefined) {
   // No response body was returned.
 }
 ```
+
+## Duration
+
+`durationMs` is measured with a monotonic clock and can have a fractional part. It
+starts immediately before `fetch` is called and ends once lighty has read and
+decoded the body, so it includes any redirects that fetch followed. With
+`responseType: "stream"` or `"none"` lighty doesn't read the body, and the duration
+ends when the response is available.
+
+Request setup, logger hooks and `responseParser` are not included. Every returned
+result has a duration, whatever its status. Errors don't.
+
+```ts
+const result = await client.getRequest("/health");
+
+result.durationMs; // 12.482917
+lightyAssert.responseTimeIsBelow(result, 500);
+```
+
+Two other timings cover different spans:
+
+| Timing                        | Covers                                                                                                  |
+| ----------------------------- | ------------------------------------------------------------------------------------------------------- |
+| `result.durationMs`           | Fetch, followed redirects and the body read.                                                            |
+| `requestEnd` log `durationMs` | The same, plus the `requestStart` and `response` logger hooks and `responseParser`. Whole milliseconds. |
+| `timeoutMs`                   | A deadline that cancels the request. It doesn't measure anything.                                       |
 
 ## Raw Response access
 

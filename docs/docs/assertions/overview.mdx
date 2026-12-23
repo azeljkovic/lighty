@@ -28,6 +28,9 @@ lightyAssert.responseIsOk(result);
 statusCodeIs(result.response, 200);
 ```
 
+`responseTimeIsBelow` requires the complete `RequestResult`, because a native
+`Response` doesn't record how long the request took.
+
 Body assertions accept either a `RequestResult` or the parsed response body:
 
 ```ts

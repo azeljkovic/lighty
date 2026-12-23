@@ -60,6 +60,7 @@ interface RequestResult<TResponse = unknown> {
   data: TResponse;
   response: Response;
   request?: RequestMetadata; // set by lighty requests
+  durationMs?: number; // set by lighty requests
 }
 
 interface RequestMetadata {
@@ -351,6 +352,8 @@ await client.getRequest("/slow", {
 
 You can also pass an `AbortSignal`. If both `signal` and `timeoutMs` are provided, the request aborts when either one aborts.
 
+`timeoutMs` cancels a slow request. To let it finish and then check how long it took, use [`responseTimeIsBelow`](#status-and-response-assertions).
+
 ### Redirects
 
 `redirect` is passed to `fetch` and supports `follow`, `manual`, and `error`:
@@ -458,7 +461,10 @@ lightyAssert.statusCodeIs2xx(result);
 lightyAssert.statusCodeIs3xx(result);
 lightyAssert.statusCodeIs4xx(result);
 lightyAssert.statusCodeIs5xx(result);
+lightyAssert.responseTimeIsBelow(result, 500);
 ```
+
+`responseTimeIsBelow` checks that `result.durationMs` is strictly less than a limit in milliseconds. The duration runs from calling fetch until the body has been read, including followed redirects. With `responseType: "stream"` or `"none"` it ends when the response is available. It excludes request setup, logging and `responseParser`. This assertion needs the complete result, because a native `Response` has no duration.
 
 ### Header Assertions
 

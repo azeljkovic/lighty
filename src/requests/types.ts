@@ -68,6 +68,15 @@ export interface RequestResult<TResponse = unknown> {
   response: Response;
   /** Set on results returned by Lighty requests; optional for hand-built results. */
   request?: RequestMetadata;
+  /**
+   * Milliseconds from calling fetch until lighty had read the body, including
+   * followed redirects. With `responseType` `"stream"` or `"none"` it ends when
+   * the response is available. Request setup, logging and `responseParser` are
+   * not included.
+   *
+   * Set on results returned by Lighty requests; optional for hand-built results.
+   */
+  durationMs?: number;
 }
 
 /** A 2xx result whose body passed `responseParser`. */

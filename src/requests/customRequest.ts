@@ -74,14 +74,17 @@ export async function customRequest<TResponse = unknown, TBody = unknown>(
   }));
 
   try {
-    const fetchedResponse = await fetch(url, {
+    const init: RequestInit = {
       method: config.method,
       headers,
       body: requestBody.body,
       ...(isReadableStream(requestBody.body) ? { duplex: "half" } : {}),
       redirect: config.redirect,
       signal: createRequestSignal(config.signal, config.timeoutMs),
-    });
+    };
+
+    const fetchStartedAt = performance.now();
+    const fetchedResponse = await fetch(url, init);
     response = fetchedResponse;
 
     const decoded = await decodeResponseBody(
@@ -89,6 +92,7 @@ export async function customRequest<TResponse = unknown, TBody = unknown>(
       url.toString(),
       config.responseType,
     );
+    const durationMs = performance.now() - fetchStartedAt;
     const logDecodedResponse = (body: unknown) =>
       logResponse(logger, () => ({
         method: config.method,
@@ -158,6 +162,7 @@ export async function customRequest<TResponse = unknown, TBody = unknown>(
       data: responseBody as TResponse,
       response: fetchedResponse,
       request: requestMetadata(),
+      durationMs,
     };
     rememberRedactionRules(
       typeof responseBody === "object" && responseBody !== null

@@ -1,14 +1,15 @@
 ---
 sidebar_position: 2
 title: Response Assertions
-description: Assert HTTP status codes and redirects from a lighty request result or native Response.
+description: Assert HTTP status codes, response times and redirects from a lighty request result or native Response.
 ---
 
 # Response assertions
 
 Response assertions accept a `RequestResult` or native `Response`. They inspect
 the underlying response, so status, redirects, and headers behave the same for
-both values.
+both values. The exception is [`responseTimeIsBelow`](#response-time), which needs
+the complete result.
 
 ## Status codes
 
@@ -50,6 +51,33 @@ lightyAssert.statusCodeIs5xx(result);
 
 `responseIsClientError` is a shorthand for the 400–499 range, and
 `responseIsServerError` is a shorthand for the 500–599 range.
+
+## Response time
+
+`responseTimeIsBelow` checks that a request took less than a limit in
+milliseconds:
+
+```ts
+const result = await client.getRequest("/health");
+
+lightyAssert.responseTimeIsBelow(result, 500);
+```
+
+It compares [`result.durationMs`](../request-api/responses#duration) with the limit
+before any rounding, and a duration equal to the limit fails. The status doesn't
+matter, so check it separately. A failure reports the duration and the limit:
+
+```text
+GET https://api.example.test/health → 200 · responseTimeIsBelow
+Response took 812.385 ms; expected less than 500 ms
+```
+
+A native `Response` has no duration, so TypeScript rejects it and the assertion
+fails at runtime. A hand-built result needs its own `durationMs`. A limit that is
+not a finite, positive number throws a `TypeError`.
+
+One measurement includes network and scheduling noise. Choose a limit well above
+the usual duration, especially in CI.
 
 ## Redirects
 
