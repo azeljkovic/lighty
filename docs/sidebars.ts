@@ -22,6 +22,7 @@ const sidebars: SidebarsConfig = {
       items: [
         "request-api/configuration",
         "request-api/client",
+        "request-api/local-servers",
         "request-api/params-and-body",
         "request-api/responses",
         "request-api/errors-and-logging",

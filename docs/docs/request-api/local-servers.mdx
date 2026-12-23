@@ -1,0 +1,80 @@
+---
+title: Local Servers
+description: Test a Node.js HTTP handler or server with withServer, without managing ports or teardown.
+---
+
+# Local servers
+
+`withServer(handlerOrServer, run)` runs a callback with a [client](./client.mdx) connected to a local server. It picks a free port, waits for the server to start, and stops it when the callback settles.
+
+```ts
+import { it } from "node:test";
+import { lightyAssert, withServer } from "@azeljkovic/lighty";
+import { app } from "../src/app.js";
+
+it("reports its health", async () => {
+  await withServer(app, async (client) => {
+    const result = await client.getRequest("/health");
+    lightyAssert.responseIsOk(result);
+  });
+});
+```
+
+The first argument is one of:
+
+- A Node.js request listener: any `(req, res) => …` function, including an Express app or the function returned by Koa's `app.callback()`.
+- A `node:http` server.
+
+Anything else, including HTTPS and HTTP/2 servers, is rejected with a `TypeError`. Start those yourself and pass their URL to `createClient` as `baseUrl`.
+
+## Return value
+
+`withServer` returns the callback's awaited result with its type:
+
+```ts
+const user = await withServer(app, async (client) => {
+  const result = await client.getRequest<User>("/users/1");
+  return result.data;
+});
+
+user.name; // string
+```
+
+If the callback throws or rejects, for example because an assertion failed, the server is stopped and `withServer` rejects with that same error. This holds even if stopping the server also fails.
+
+## Who stops the server
+
+| You pass                         | Address                                | After the callback |
+| -------------------------------- | -------------------------------------- | ------------------ |
+| A request listener               | `127.0.0.1` on a free port             | Stopped            |
+| A server that is not listening   | `127.0.0.1` on a free port             | Stopped            |
+| A server that is already running | The server's own address, IPv4 or IPv6 | Left running       |
+
+A running server must listen on a TCP port. Pipes, Unix sockets and IPv6 addresses with a zone, such as `fe80::1%eth0`, are rejected with a `TypeError`.
+
+Calls that receive a request listener can run in parallel, because each gets its own port. Do not pass the same idle server to overlapping calls: the first call owns it and stops it for the others.
+
+If the server cannot start, `withServer` rejects with the listen error and does not run the callback.
+
+## Open connections
+
+Await every request inside the callback. When it settles, requests that are still open get 500 ms to finish. Their connections are then destroyed, including upgraded ones such as WebSockets, so a handler that never responds cannot keep the test process alive.
+
+This also applies to `responseType: "stream"`. Consume or cancel the stream before the callback returns:
+
+```ts
+await withServer(app, async (client) => {
+  const result = await client.getRequest<ReadableStream>("/events", {
+    responseType: "stream",
+  });
+  const reader = result.data.getReader();
+
+  const { value } = await reader.read();
+  // Assert on the first chunk, then stop the stream.
+  await reader.cancel();
+});
+```
+
+## Shared defaults
+
+The client has no defaults apart from its base URL. Pass headers, timeouts and other options per request. To use client defaults, start the server yourself and call `createClient` with its URL.

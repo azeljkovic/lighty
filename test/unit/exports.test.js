@@ -18,6 +18,7 @@ describe("namespace export", () => {
       "putRequest",
       "ResponseParserError",
       "customRequest",
+      "withServer",
     ];
 
     for (const exportName of requestExportNames) {

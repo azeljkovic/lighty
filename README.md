@@ -85,6 +85,7 @@ import {
   deleteRequest,
   headRequest,
   optionsRequest,
+  withServer,
   lightyRequest,
   lightyAssert,
   HttpRequestError,
@@ -162,6 +163,23 @@ const customResult = await customRequest({
   },
 });
 ```
+
+### Local Servers
+
+`withServer` tests a Node request listener or `node:http` server without managing ports or teardown:
+
+```js
+import { lightyAssert, withServer } from "@azeljkovic/lighty";
+
+await withServer(app, async (client) => {
+  const result = await client.getRequest("/health");
+  lightyAssert.responseIsOk(result);
+});
+```
+
+It starts the server on a free loopback port, returns the callback's awaited result, and stops the server even if the callback fails. A server that is already listening on a TCP port is used as is and left running.
+
+Await requests and consume or cancel streams inside the callback. Requests that are still open when it settles get 500 ms to finish before their connections are destroyed.
 
 ### Request Configuration
 
@@ -650,7 +668,7 @@ pnpm run lint
 
 ## Project Layout
 
-- `src/requests`: request helpers, client factory, response parsing, and request errors
+- `src/requests`: request helpers, client factory, local server lifecycle, response parsing, and request errors
 - `src/assertions`: response, header, and body assertions
 - `src/utils/logger.ts`: built-in and custom request logging support
 - `test`: unit, integration, and package smoke tests

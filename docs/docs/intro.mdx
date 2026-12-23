@@ -31,6 +31,7 @@ Raw `fetch` is intentionally low-level. `lighty` keeps the same platform primiti
 - Normalized `status`, `ok`, `headers`, `data`, and raw `response` access.
 - HTTP error objects that keep parsed response bodies.
 - Client-level defaults for base URL, headers, timeout, redirects, error behavior, response type, and logging.
+- Local servers started and stopped around a test with [`withServer`](./request-api/local-servers.mdx).
 - Built-in request logging with redaction of sensitive headers, query params, and body keys.
 
 ## Primary import
@@ -41,6 +42,7 @@ import {
   customRequest,
   getRequest,
   postRequest,
+  withServer,
   HttpRequestError,
   InvalidJsonResponseError,
   ResponseParserError,
