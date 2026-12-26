@@ -41,6 +41,9 @@ lightyAssert.bodyHasProperty(result.data, "ready", true);
 Image assertions require the complete `RequestResult`, because they validate both
 the parsed bytes and the response `content-type` header.
 
+To repeat assertions until an asynchronous change is visible, wrap them in
+[`eventually`](./polling.mdx).
+
 ## Failure messages
 
 The first line of a failure names the request, its status and the assertion.

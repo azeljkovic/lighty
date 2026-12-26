@@ -622,6 +622,27 @@ lightyAssert.bodyIsWebp(webpResult);
 lightyAssert.bodyIsSvg(svgResult);
 ```
 
+### Polling
+
+`eventually` repeats a callback until its assertions pass, for state that changes after a response:
+
+```js
+const job = await lightyAssert.eventually(
+  async (signal) => {
+    const result = await client.getRequest("/jobs/42", { signal });
+    lightyAssert.bodyContains(result, { state: "done" });
+    return result;
+  },
+  { timeoutMs: 5_000, intervalMs: 100 },
+);
+```
+
+- It resolves with the callback's first successful value. `timeoutMs` is required and covers all attempts and pauses. `intervalMs` is the pause after a failed attempt and defaults to 100.
+- Only Node assertion errors are retried. Request, parser and programming errors reject immediately, and so do failures of Jest's or Vitest's `expect`. To wait for a status, assert it in the callback and leave `throwOnHttpError` off.
+- The callback can run many times. Create or change state before calling `eventually`.
+- Pass `signal` to each request so it is cancelled at the deadline. Work that ignores the signal is abandoned, not stopped.
+- On timeout it rejects with an `AssertionError` that reports the attempts, the elapsed time and the last failed assertion, which is also its `cause`. If you pass your own `signal` in the options and it aborts, `eventually` rejects with its reason.
+
 ## Logging
 
 Requests do not log by default. Set `logger` to `"basic"` or `"verbose"` to enable the built-in console logger.
@@ -744,6 +765,6 @@ pnpm run lint
 ## Project Layout
 
 - `src/requests`: request helpers, client factory, local server lifecycle, response parsing, and request errors
-- `src/assertions`: response, header, and body assertions
+- `src/assertions`: response, header, and body assertions, and polling
 - `src/utils/logger.ts`: built-in and custom request logging support
 - `test`: unit, integration, and package smoke tests
