@@ -30,6 +30,7 @@ lightyAssert.bodyContains(result.data, { profile: { active: true } });
 | `bodyIncludesProperties(body, properties)` | Checks several own properties and their values.                     |
 | `bodyPathEquals(body, path, value)`        | Checks a value at a nested property path.                           |
 | `bodyMatches(body, predicate, message?)`   | Checks a custom body condition.                                     |
+| `bodyMatchesSchema(body, schema)`          | Validates the body and resolves with the parsed value. Await it.    |
 
 `bodyContains` performs a deep partial match. For arrays, the expected values must
 appear at the corresponding starting indexes; it is not an unordered membership
@@ -42,6 +43,68 @@ lightyAssert.bodyPathEquals(result, "profile.email", "ada@example.test");
 lightyAssert.bodyPathEquals(result, "$.roles[0].name", "admin");
 lightyAssert.bodyPathEquals(result, ["profile", "settings", "theme"], "dark");
 ```
+
+## Schemas
+
+`bodyMatchesSchema(body, schema)` checks a body with any object that has a
+`parse(value)` method, such as a Zod schema. Always await it, even when the
+schema is synchronous. It resolves with the value the schema returns, typed from
+the schema:
+
+```ts
+const result = await client.getRequest("/users/missing");
+
+lightyAssert.responseIsNotFound(result);
+const problem = await lightyAssert.bodyMatchesSchema(result, ProblemSchema);
+problem.code; // typed by ProblemSchema
+```
+
+`parse` is called once with the body. If the schema transforms its input, use the
+returned value: `result.data` still holds the original body.
+
+### Assertion or request parser
+
+- Use `bodyMatchesSchema` when a test checks the shape of one response, including
+  an expected error response. The request succeeds, so you can assert on the
+  status and headers first.
+- Use [`responseParser`](../request-api/responses#runtime-validation-and-transformation)
+  when every caller needs validated or transformed data. It replaces
+  `result.data`, and a mismatch rejects the request with `ResponseParserError`.
+
+### Other validators
+
+Wrap a validator that has a standalone parse function, such as Valibot, in an
+object:
+
+```ts
+import * as v from "valibot";
+
+const user = await lightyAssert.bodyMatchesSchema(result, {
+  parse: (body) => v.parse(UserSchema, body),
+});
+```
+
+The same adapter works for a validator whose asynchronous checks need a separate
+method, for example `{ parse: (body) => UserSchema.parseAsync(body) }` with Zod.
+`parse` must throw or reject when the body is invalid. A method that returns a
+success flag, such as `safeParse`, never fails the assertion.
+
+### Schema failures
+
+A mismatch rejects with an `AssertionError`, and the validator's own error is its
+`cause`:
+
+```text
+GET https://api.example.test/users → 200 · bodyMatchesSchema
+Response body did not match the schema: ZodError with 2 issues (see error.cause)
+First issue at $.users[1].role; received 'viewer'
+```
+
+The path comes from the first entry of the error's `issues` array. Validators
+that report issues differently get the first two lines only. The received value is
+redacted like other [failure output](./overview#redaction-and-limits). The
+validator's messages are left out because they can quote body values, but
+`error.cause` is unredacted, and some reporters print it.
 
 ## Text, arrays, and lengths
 

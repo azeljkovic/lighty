@@ -28,7 +28,8 @@ export type ResponseParser<TResponse> = (
 ) => TResponse | Promise<TResponse>;
 
 /**
- * The shape implemented by schema libraries such as Zod and Valibot.
+ * The shape implemented by schema libraries such as Zod. Wrap a standalone
+ * parse function, such as Valibot's, in an object with a `parse` method.
  */
 export interface ResponseSchema<TResponse> {
   parse(body: unknown): TResponse | Promise<TResponse>;

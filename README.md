@@ -568,6 +568,17 @@ lightyAssert.bodyMatches(result, (body) => body.roles.includes("admin"));
 
 In TypeScript, a typed result such as `getRequest<User>()` constrains property names, expected values and predicate arguments. An untyped result accepts any property name, and predicate arguments stay `unknown` until narrowed, so the `bodyMatches` and `bodyArrayContainsItemMatching` examples here need a typed result.
 
+Schema validation, with any object that has a `parse(value)` method, such as a Zod schema:
+
+```js
+const result = await client.getRequest("/users/missing");
+
+lightyAssert.responseIsNotFound(result);
+const problem = await lightyAssert.bodyMatchesSchema(result, problemSchema);
+```
+
+Always await `bodyMatchesSchema`. It resolves with the schema's return value, typed from the schema, and leaves `result.data` unchanged. A mismatch rejects with an `AssertionError` that names the first issue's path, when the validator reports one, and keeps the validator's error as `cause`. Use it to check one response in a test, including an expected error body. Use `responseParser` when every caller needs validated or transformed `result.data`. Wrap a standalone parse function in an object: `{ parse: (body) => v.parse(UserSchema, body) }`.
+
 Text matching:
 
 ```js

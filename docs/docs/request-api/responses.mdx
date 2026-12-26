@@ -54,9 +54,10 @@ returns a number. Use `responseParser` to validate or transform the parsed value
 ## Runtime validation and transformation
 
 `responseParser` runs after lighty's normal response parsing. It accepts either a
-function or a schema-like object with a `parse(value)` method, so schemas from
-libraries such as Zod and Valibot can be passed directly. Its return value becomes
-`result.data`; a thrown error rejects the request with a
+function or a schema-like object with a `parse(value)` method, so a Zod schema can
+be passed directly. For a library with a standalone parse function, such as
+Valibot, pass a function: `(body) => v.parse(UserSchema, body)`. The return value
+becomes `result.data`; a thrown error rejects the request with a
 [`ResponseParserError`](./errors-and-logging#response-parser-errors) whose
 `cause` is the original error.
 
@@ -97,6 +98,9 @@ const result = await client.getRequest("/users/1", {
 
 Set `responseParser` in `createClient` to use the same parser for every request;
 a request-level parser overrides the client default.
+
+To validate a single response in a test without changing how the request is
+parsed, use [`bodyMatchesSchema`](../assertions/bodies#schemas) instead.
 
 ### Parsing only successful responses
 
