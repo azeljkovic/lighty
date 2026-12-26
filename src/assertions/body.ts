@@ -1,6 +1,6 @@
 import * as assert from "node:assert";
 import { isDeepStrictEqual } from "node:util";
-import type { RequestResult } from "../requests/index.js";
+import type { RequestResult, ResponseSchema } from "../requests/index.js";
 import {
   check,
   describeMismatch,
@@ -10,6 +10,7 @@ import {
   formatThrown,
   isThenable,
   type AssertionScope,
+  type FailureDetail,
   type StackStartFn,
   type FailureFormatter,
 } from "./format.js";
@@ -509,12 +510,130 @@ export function bodyMatches<TBody>(
   }));
 }
 
+/**
+ * Checks the body with a schema and resolves with the value it returns, which
+ * may be a transformed copy. The result's own `data` is not replaced.
+ *
+ * Always await the call: a mismatch rejects with an AssertionError whose
+ * `cause` is the schema's own error.
+ */
+export async function bodyMatchesSchema<TParsed>(
+  actualBody: BodyAssertionTarget<unknown>,
+  schema: ResponseSchema<TParsed>,
+): Promise<TParsed> {
+  // A misused helper is a programming error, not a mismatched body.
+  if (typeof (schema as Partial<typeof schema> | null)?.parse !== "function") {
+    throw new TypeError(
+      "bodyMatchesSchema expects a schema with a parse(body) method",
+    );
+  }
+
+  const scope = scopeFor("bodyMatchesSchema", bodyMatchesSchema, actualBody);
+  const body = getBody(actualBody);
+
+  try {
+    return await schema.parse(body);
+  } catch (error) {
+    fail(scope, (format) => describeSchemaFailure(error, body, format));
+  }
+}
+
 function scopeFor(
   assertion: string,
   stackStartFn: StackStartFn,
   target: unknown,
 ): AssertionScope {
   return { assertion, stackStartFn, target };
+}
+
+/**
+ * Names the schema's error and its first issue. The error's messages are left
+ * out because validators may quote unredacted body values in them.
+ */
+function describeSchemaFailure(
+  error: unknown,
+  body: unknown,
+  format: FailureFormatter,
+): FailureDetail {
+  const issues = readIssues(error);
+  const path = readIssuePath(issues[0]);
+  const count =
+    issues.length === 0
+      ? ""
+      : ` with ${issues.length} ${issues.length === 1 ? "issue" : "issues"}`;
+  const detail = {
+    message: `Response body did not match the schema: ${nameThrown(error)}${count} (see error.cause)`,
+    operator: "bodyMatchesSchema",
+    cause: error,
+  };
+
+  if (!path) {
+    return detail;
+  }
+
+  const location = `${detail.message}\nFirst issue at ${format.path(path)}`;
+
+  // A schema that transforms its input may report a path the body lacks.
+  return hasPath(body, path)
+    ? {
+        ...detail,
+        message: `${location}; received ${format.valueAt(body, path)}`,
+        actual: format.previewAt(body, path),
+      }
+    : { ...detail, message: `${location}, which is not in the response body` };
+}
+
+function nameThrown(error: unknown): string {
+  return error instanceof Error
+    ? error.name
+    : `${error === null ? "null" : typeof error} value thrown`;
+}
+
+function readIssues(error: unknown): readonly unknown[] {
+  const issues = (error as { issues?: unknown } | null | undefined)?.issues;
+  return Array.isArray(issues) ? issues : [];
+}
+
+/**
+ * Reads the path of a validator issue: a list of keys, or of objects with a
+ * `key`. Returns undefined for the root and for any other shape.
+ */
+function readIssuePath(issue: unknown): PropertyKey[] | undefined {
+  const path = (issue as { path?: unknown } | null | undefined)?.path;
+
+  if (!Array.isArray(path) || path.length === 0) {
+    return undefined;
+  }
+
+  const keys = path.map((segment: unknown) =>
+    typeof segment === "object" && segment !== null && "key" in segment
+      ? segment.key
+      : segment,
+  );
+
+  return keys.every(isPropertyKey) ? keys : undefined;
+}
+
+function isPropertyKey(value: unknown): value is PropertyKey {
+  return ["string", "number", "symbol"].includes(typeof value);
+}
+
+function hasPath(body: unknown, path: readonly PropertyKey[]): boolean {
+  let current = body;
+
+  for (const key of path) {
+    if (
+      typeof current !== "object" ||
+      current === null ||
+      !Object.hasOwn(current, key)
+    ) {
+      return false;
+    }
+
+    current = (current as Record<PropertyKey, unknown>)[key];
+  }
+
+  return true;
 }
 
 function expectPropertyValue(

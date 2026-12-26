@@ -134,7 +134,8 @@ type ResponseParserHook<TResponse> =
 
 An optional `responseParser` applies this hook after the built-in parser. A
 schema-like object is supported so `responseParser: UserSchema` works with schema
-libraries that expose `parse`.
+libraries that expose `parse`. [`bodyMatchesSchema`](../assertions/bodies#schemas)
+accepts the same `ResponseSchema` type.
 
 ## ResponseParserScope
 

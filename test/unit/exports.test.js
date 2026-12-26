@@ -53,6 +53,7 @@ describe("namespace export", () => {
       "bodyLengthIsAtLeast",
       "bodyLengthIsGreaterThan",
       "bodyMatches",
+      "bodyMatchesSchema",
       "bodyObjectIsEmpty",
       "bodyPathEquals",
       "bodyTextContains",
