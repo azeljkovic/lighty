@@ -1,0 +1,116 @@
+---
+sidebar_position: 5
+title: Polling
+description: Wait for an asynchronous state change with eventually, which repeats a callback until its assertions pass or a deadline ends.
+---
+
+# Polling
+
+`eventually(run, options)` repeats a callback until its assertions pass. Use it when an API finishes work after it has responded, such as a background job:
+
+```ts
+const created = await client.postRequest<{ id: string }>("/jobs");
+
+const job = await lightyAssert.eventually(
+  async (signal) => {
+    const result = await client.getRequest(`/jobs/${created.data.id}`, {
+      signal,
+    });
+    lightyAssert.bodyContains(result, { state: "done" });
+    return result;
+  },
+  { timeoutMs: 5_000, intervalMs: 100 },
+);
+```
+
+Always await it. It resolves with the callback's first successful value, with its type. Requests outside `eventually` are never retried.
+
+## Options
+
+| Option       | Required | Description                                                                                        |
+| ------------ | -------- | -------------------------------------------------------------------------------------------------- |
+| `timeoutMs`  | Yes      | Limit in milliseconds for the whole operation: every attempt and every pause.                      |
+| `intervalMs` | No       | Pause in milliseconds between the end of a failed attempt and the start of the next. Default: 100. |
+| `signal`     | No       | An `AbortSignal` that stops polling early.                                                         |
+
+Both durations must be positive and at most 2147483647. Other values reject with a `TypeError` before the first attempt.
+
+The first attempt starts immediately, and attempts never overlap. No attempt starts at or after the deadline.
+
+## What is retried
+
+Only failed Node assertions are retried. These are lighty's assertions, `node:assert` and anything else that throws its `AssertionError`.
+
+Every other error rejects immediately with the original error:
+
+- Network failures, and request timeouts from the request's own `timeoutMs`.
+- `HttpRequestError`, `InvalidJsonResponseError` and `ResponseParserError`.
+- Programming errors, such as a `TypeError`.
+- Failures of Jest's or Vitest's `expect`, which throw their own error types.
+
+To wait for a status, leave `throwOnHttpError` off and assert the status inside the callback:
+
+```ts
+await lightyAssert.eventually(
+  async (signal) => {
+    const result = await client.getRequest("/reports/7", { signal });
+    lightyAssert.responseIsOk(result); // a 404 is retried
+  },
+  { timeoutMs: 5_000 },
+);
+```
+
+## Write a repeatable callback
+
+The callback can run many times, so it should only read. Keep requests that create or change something outside it, like the `postRequest` in the first example.
+
+Await everything inside the callback. An assertion in a promise that isn't awaited or returned can't be retried.
+
+## Pass on the signal
+
+Each attempt receives a signal that aborts at the deadline or when your own `signal` aborts. Pass it to requests so that they are cancelled too.
+
+`eventually` settles at the deadline even if the callback is still pending. It can't stop work that ignores the signal, which continues in the background with its result discarded. Synchronous code can't be interrupted.
+
+## Timeouts
+
+When the deadline ends, `eventually` rejects with an `AssertionError`. It reports the number of attempts, the elapsed time and the last failed assertion, which is also its `cause`:
+
+```text
+eventually
+No attempt succeeded within 5000 ms; made 48 attempts in 5000 ms
+Last failed assertion:
+GET https://api.example.test/jobs/42 → 200 · bodyContains
+Response body did not contain the expected partial body
+$.state expected 'done', received 'running'
+```
+
+If an attempt was still pending, the message says so. There is no `cause` when no attempt had failed yet.
+
+## Cancellation
+
+If your `signal` aborts, `eventually` rejects with its abort reason instead of an assertion error. With `node:test`, pass the test's signal so that polling stops when the test is cancelled:
+
+```ts
+it("finishes the job", async (t) => {
+  await lightyAssert.eventually(checkJob, {
+    timeoutMs: 5_000,
+    signal: t.signal,
+  });
+});
+```
+
+## Types
+
+```ts
+function eventually<TValue>(
+  run: (signal: AbortSignal) => TValue | Promise<TValue>,
+  options: EventuallyOptions,
+): Promise<TValue>;
+
+interface EventuallyOptions {
+  timeoutMs: number;
+  intervalMs?: number;
+  signal?: AbortSignal;
+}
+```
